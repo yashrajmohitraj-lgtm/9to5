@@ -1,11 +1,75 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CineVerse</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CineVerse · Short films</title>
 <style>
-body{margin:0;background:radial-gradient(ellipse at 50% 110%,#702a50,transparent 65%),#0c0914;color:#ffefe6;display:grid;place-items:center;min-height:100svh;text-align:center;font-family:system-ui}
-h1{font-size:clamp(3rem,14vw,12rem);letter-spacing:-.075em;margin:0}span{color:#ff805e}p{letter-spacing:.35em;font-size:.8rem}
+*{box-sizing:border-box}body{margin:0;background:#0c0e13;color:white;font:16px Arial,sans-serif}header,section,footer{padding:22px 5vw}header,nav,article,div{display:flex;align-items:center;gap:12px}header,article{justify-content:space-between}header{flex-wrap:wrap}strong{font-size:27px;letter-spacing:-1px}span,small,a{color:#ff9469}button,input{font:inherit;color:inherit;border:0;border-radius:9px;background:#242630;padding:13px 18px}button{cursor:pointer;font-weight:bold}button:hover,button[aria-pressed=true]{background:#444754}input{width:min(100%,290px)}section{background:linear-gradient(90deg,#0c0e13 2%,#0c0e13b0 36%,transparent 85%),linear-gradient(transparent 65%,#0c0e13),url(https://i.ytimg.com/vi/WhWc3b3KhnY/maxresdefault.jpg) center 42%/cover,#273645;padding-block:clamp(55px,8vw,140px)}small{letter-spacing:3px;font-weight:bold}h1{font-size:clamp(58px,8vw,128px);margin:12px 0;letter-spacing:-.06em}p{line-height:1.6;max-width:390px;color:#dedfe5;margin:14px 0 26px}#play{background:#ff9366;color:#161212}main{margin:0 5vw}nav{flex-wrap:wrap;margin:18px 0}nav button{font-size:14px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:26px 18px}article{position:relative;align-items:start}.film{padding:0;text-align:left;background:transparent;width:100%;font-size:18px}.film img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:13px;background:#263140}.save{position:absolute;right:9px;top:9px;background:#10121ce6;padding:7px 11px}em,footer{display:block;font:14px Arial;color:#abaebc;margin-top:7px}footer{margin:32px 0}dialog{background:#181921;color:white;border:0;width:min(960px,96vw);border-radius:14px}dialog::backdrop{background:#000d}iframe{width:100%;aspect-ratio:16/9;border:0}dialog div{justify-content:space-between;margin-bottom:12px}@media(max-width:600px){input{width:100%}section{background-position:60% center;text-shadow:0 1px 5px black}button{padding:12px}}
 </style>
-<main><h1>Cine<span>Verse</span></h1><p>COMING SOON</p></main>
-</html>
+<header><strong>Cine<span>Verse</span></strong><input type="search" id="query" aria-label="Search films" placeholder="Search films or genres"></header>
+<section id="hero"><small>FEATURED SHORT</small><h1>Spring</h1>2019　·　Fantasy　·　8 min
+<p>A shepherd girl and her dog journey into a frozen valley to wake the spirits of spring.</p>
+<div><button id="play">▶　Watch now</button><button id="add"></button></div></section>
+<main><nav><button id="all">All films</button><button id="saved">My list</button></nav><div id="grid"></div></main>
+<footer>Films by <a href="https://studio.blender.org/films/">Blender Studio</a> · Playback via YouTube</footer>
+<dialog id="modal"><div><b id="title"></b><button id="closeBtn">Close ×</button></div><aside></aside><a id="direct" target="_blank" rel="noopener">Open on YouTube ↗</a></dialog>
+<script>
+const films=[
+ ['Spring','WhWc3b3KhnY','Fantasy',2019],
+ ['Big Buck Bunny','YE7VzlLtp-4','Comedy',2008],
+ ['Sintel','eRsGyueVLvQ','Fantasy',2010],
+ ['Tears of Steel','R6MlUcmOul8','Sci-fi',2012],
+ ['Agent 327: Operation Barbershop','mN0zPOpADL4','Action',2017],
+ ['Caminandes 3: Llamigos','SkVqJ1SGeL0','Comedy',2016],
+ ['Elephants Dream','TLkA0RELQ1g','Sci-fi',2006],
+ ['Cosmos Laundromat','Y-rmzh0PI3c','Fantasy',2015]
+]
+const $=id=>document.getElementById(id)
+let mine=false, list=new Set()
+try{list=new Set(JSON.parse(localStorage.cineverse||'[]'))}catch{}
+function watch([name,id]){
+ $('title').textContent=name
+ $('direct').href='https://www.youtube.com/watch?v='+id
+ const frame=document.createElement('iframe')
+ frame.title=name
+ frame.allow='autoplay; fullscreen; picture-in-picture'
+ frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1'
+ document.querySelector('aside').replaceChildren(frame)
+ $('modal').showModal()
+}
+function toggle(id){
+ if(list.has(id))list.delete(id);else list.add(id)
+ try{localStorage.cineverse=JSON.stringify([...list])}catch{}
+ render()
+}
+function render(){
+ const term=$('query').value.trim().toLowerCase()
+ $('hero').hidden=mine||!!term
+ $('all').setAttribute('aria-pressed',!mine)
+ $('saved').setAttribute('aria-pressed',mine)
+ $('add').textContent=list.has(films[0][1])?'✓ In my list':'+ My list'
+ const grid=$('grid')
+ grid.replaceChildren()
+ for(const film of films){
+ const [name,id,genre,year]=film
+ if((mine&&!list.has(id))||!([name,genre,year].join(' ').toLowerCase().includes(term)))continue
+ const card=document.createElement('article')
+ card.innerHTML='<button class="film"><img alt="" src="https://i.ytimg.com/vi/'+id+'/hqdefault.jpg">'+name+'<em>'+year+' · '+genre+'</em></button><button class="save"></button>'
+ card.firstChild.onclick=()=>watch(film)
+ const save=card.lastChild
+ save.textContent=list.has(id)?'✓':'+'
+ save.setAttribute('aria-label',(list.has(id)?'Remove ':'Save ')+name)
+ save.onclick=()=>toggle(id)
+ grid.append(card)
+ }
+ if(!grid.children.length)grid.textContent=term?'No matches. Try another title or genre.':'Your list is empty. Tap + on a film to save it.'
+}
+$('query').oninput=render
+$('all').onclick=()=>{mine=false;$('query').value='';render()}
+$('saved').onclick=()=>{mine=true;render()}
+$('add').onclick=()=>toggle(films[0][1])
+$('play').onclick=()=>watch(films[0])
+$('closeBtn').onclick=()=>$('modal').close()
+$('modal').onclose=()=>document.querySelector('aside').replaceChildren()
+render()
+</script></html>
