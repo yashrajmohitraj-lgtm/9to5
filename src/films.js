@@ -9,8 +9,11 @@ export const films = [
   ["Cosmos Laundromat", "Y-rmzh0PI3c", "Fantasy", 2015],
 ];
 export const streams = {
-  "YE7VzlLtp-4": "BigBuckBunny",
-  eRsGyueVLvQ: "Sintel",
-  R6MlUcmOul8: "TearsOfSteel",
-  TLkA0RELQ1g: "ElephantsDream",
+  "YE7VzlLtp-4": "https://media.w3.org/2010/05/bunny/movie.mp4",
+  his_girl_friday:
+    "https://archive.org/download/his_girl_friday/his_girl_friday.mp4",
+  TheGeneral1926:
+    "https://archive.org/download/TheGeneral1926/The_General_1926_720p_512kb.mp4",
+  TheLostWorld1925:
+    "https://archive.org/download/TheLostWorld1925/TheLostWorld1925_512.mp4",
 };

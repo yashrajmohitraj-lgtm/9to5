@@ -44,11 +44,11 @@ const info = {
   About:
     "CineVerse is a guide to films and TV shows. Explore the catalog, play trailers or watch a free Blender Studio short.",
   "Privacy Policy":
-    "Bookmarks and short film progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Video playback uses YouTube or Google storage. These services receive connection information such as your IP address.",
+    "Bookmarks and film progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Video playback uses YouTube, W3C or Internet Archive. These services receive connection information such as your IP address.",
   "Terms of Use":
     "Use this guide for personal discovery. Playback depends on the availability and terms of the original provider.",
   "Content & Copyright":
-    "Catalog data from Cinemeta, posters from MetaHub. Artwork and trailers belong to their rights holders. Short films by Blender Studio. Contact us about corrections or rights concerns.",
+    "Catalog data from Cinemeta, posters from MetaHub. Artwork and trailers belong to their rights holders. Short films by Blender Studio. Classic films hosted by Internet Archive. Contact us about corrections or rights concerns.",
   Contact: "Send feedback through our GitHub project.",
 };
 function Landing() {
@@ -70,7 +70,10 @@ function Landing() {
           <small>● LIVE</small>
         </div>
         <h2>CineVerse</h2>
-        <p>Browse movies and shows, or settle in for a free short film.</p>
+        <p>
+          Watch classic movies and animated shorts for free, or explore trailers
+          and TV episode guides.
+        </p>
         {open}
       </section>
       <div className="stats">
@@ -137,33 +140,171 @@ function Landing() {
     </main>
   );
 }
+const classics = [
+  [
+    "The General",
+    "TheGeneral1926",
+    "tt0017925",
+    1926,
+    "Action",
+    "79 min",
+    "A railway engineer chases a stolen locomotive across enemy lines.",
+    ["Buster Keaton", "Marion Mack"],
+  ],
+  [
+    "His Girl Friday",
+    "his_girl_friday",
+    "tt0032599",
+    1940,
+    "Comedy",
+    "92 min",
+    "A newspaper editor has one last scoop for his star reporter before she leaves journalism.",
+    ["Cary Grant", "Rosalind Russell"],
+  ],
+  [
+    "The Lost World",
+    "TheLostWorld1925",
+    "tt0016039",
+    1925,
+    "Adventure",
+    "92 min",
+    "An expedition reaches a plateau where prehistoric creatures still roam.",
+    ["Wallace Beery", "Bessie Love"],
+  ],
+].map(([name, id, imdb, year, g, runtime, description, cast]) => ({
+  name,
+  id,
+  year,
+  genre: [g],
+  runtime,
+  description,
+  cast,
+  type: "Classic",
+  poster: "https://images.metahub.space/poster/small/" + imdb + "/img",
+}));
+const free = [classics[1], classics[2], classics[0], ...shorts];
+const full = (m) => m?.type === "Short" || m?.type === "Classic";
+const time = (t) =>
+  Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+function Episodes({ id }) {
+  const [episodes, set] = state(null),
+    [season, choose] = state(0);
+  useEffect(() => {
+    const ac = new AbortController();
+    fetch("https://v3-cinemeta.strem.io/meta/series/" + id + ".json", {
+      signal: ac.signal,
+    })
+      .then((r) => r.json())
+      .then((j) => {
+        const a = (j.meta.videos || [])
+          .filter((v) => v.season > 0 && v.episode > 0)
+          .sort((a, b) => a.season - b.season || a.episode - b.episode);
+        set(a);
+        choose(a[0]?.season);
+      })
+      .catch(() => set([]));
+    return () => ac.abort();
+  }, [id]);
+  if (!episodes?.length)
+    return (
+      <p>{episodes ? "Episode guide unavailable" : "Loading episodes…"}</p>
+    );
+  return (
+    <details>
+      <summary>Episode guide · {episodes.length} episodes</summary>
+      <select
+        aria-label="Season"
+        value={season}
+        onChange={(e) => choose(Number(e.target.value))}
+      >
+        {[...new Set(episodes.map((v) => v.season))].map((n) => (
+          <option key={n} value={n}>
+            Season {n}
+          </option>
+        ))}
+      </select>
+      {episodes
+        .filter((v) => v.season === season)
+        .map((v) => (
+          <details key={v.episode}>
+            <summary>
+              {v.episode}. {v.name || v.title || "Episode " + v.episode}
+            </summary>
+            {v.overview ||
+              v.description ||
+              v.released?.slice(0, 10) ||
+              "No summary available."}
+          </details>
+        ))}
+    </details>
+  );
+}
 function Player({ m, id }) {
-  const [native, set] = state(!!streams[id]);
+  const [native, set] = state(!!streams[id]),
+    [error, fail] = state(false);
+  const ref = React.useRef(null);
+  const archive = m.type === "Classic";
   return (
     <>
       {native ? (
-        <video
-          controls
-          autoPlay
-          playsInline
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget,
-              t = Number(localStorage["resume:" + id]);
-            if (t > 4 && t < v.duration - 5) v.currentTime = t;
-          }}
-          onTimeUpdate={(e) => {
-            if (e.currentTarget.currentTime > 1)
-              localStorage["resume:" + id] = Math.floor(
-                e.currentTarget.currentTime,
-              );
-          }}
-          onError={() => set(false)}
-          src={
-            "https://storage.googleapis.com/gtv-videos-bucket/sample/" +
-            streams[id] +
-            ".mp4"
-          }
-        />
+        <>
+          <video
+            ref={ref}
+            controls
+            autoPlay
+            playsInline
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget,
+                t = Number(localStorage["resume:" + id]);
+              if (t > 4 && t < v.duration - 5) v.currentTime = t;
+            }}
+            onTimeUpdate={(e) => {
+              const v = e.currentTarget;
+              if (v.currentTime > 1 && v.duration) {
+                localStorage["resume:" + id] =
+                  v.duration - v.currentTime < 5
+                    ? 0
+                    : Math.floor(v.currentTime);
+                localStorage["seen:" + id] = Date.now();
+              }
+            }}
+            onError={() => (archive ? fail(true) : set(false))}
+            src={streams[id]}
+          />
+          {error ? (
+            <p>Video unavailable here. Try the Internet Archive link below.</p>
+          ) : (
+            <div className="controls">
+              <button onClick={() => (ref.current.currentTime -= 10)}>
+                −10s
+              </button>
+              <button onClick={() => (ref.current.currentTime += 10)}>
+                +10s
+              </button>
+              <button
+                onClick={() => {
+                  localStorage.removeItem("resume:" + id);
+                  ref.current.currentTime = 0;
+                }}
+              >
+                Restart
+              </button>
+              <select
+                aria-label="Playback speed"
+                defaultValue="1"
+                onChange={(e) =>
+                  (ref.current.playbackRate = Number(e.target.value))
+                }
+              >
+                {[0.75, 1, 1.25, 1.5, 2].map((v) => (
+                  <option value={v} key={v}>
+                    {v}×
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </>
       ) : (
         <iframe
           title={m.name}
@@ -171,22 +312,28 @@ function Player({ m, id }) {
           src={"https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1"}
         />
       )}
-      {streams[id] && (
+      {!archive && streams[id] && (
         <button onClick={() => set(!native)}>
           {native ? "Switch to YouTube" : "Built-in player"}
         </button>
       )}{" "}
       <a
-        href={"https://www.youtube.com/watch?v=" + id}
+        href={
+          archive
+            ? "https://archive.org/details/" + id
+            : "https://www.youtube.com/watch?v=" + id
+        }
         target="_blank"
         rel="noopener"
       >
-        Open on YouTube ↗
+        Open on {archive ? "Internet Archive" : "YouTube"} ↗
       </a>
     </>
   );
 }
 export default function App() {
+  const [genre, pick] = state(""),
+    [only, limit] = state(false);
   const route = () => location.hash.slice(1);
   const [page, go] = state(route),
     [catalog, update] = state(data),
@@ -209,6 +356,8 @@ export default function App() {
       close();
       go(route());
       query("");
+      pick("");
+      limit(false);
       scrollTo(0, 0);
     };
     window.onhashchange = change;
@@ -234,7 +383,14 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
-  const all = [...shorts, ...catalog],
+  const resume = free
+    .filter((m) => Number(localStorage["resume:" + m.id]) > 4)
+    .sort(
+      (a, b) =>
+        Number(localStorage["seen:" + b.id] || 0) -
+        Number(localStorage["seen:" + a.id] || 0),
+    );
+  const all = [...free, ...catalog],
     movies = catalog.filter((m) => m.type === "movie"),
     tv = catalog.filter((m) => m.type === "series"),
     top = (a) => [...a].sort((a, b) => b.imdbRating - a.imdbRating);
@@ -259,11 +415,41 @@ export default function App() {
     </button>
   );
   function row(title, arr, grid = false) {
+    if (grid)
+      arr = arr.filter(
+        (m) => (!genre || m.genre?.includes(genre)) && (!only || full(m)),
+      );
     return (
       <section key={title}>
         <h2>
           <u>{title}</u>
         </h2>
+        {grid && (
+          <div className="controls">
+            <select
+              aria-label="Genre"
+              value={genre}
+              onChange={(e) => pick(e.target.value)}
+            >
+              <option value="">All genres</option>
+              {[...new Set(all.flatMap((m) => m.genre || []))]
+                .sort()
+                .map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+            </select>
+            {["search", "movies", "library"].includes(page) && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={only}
+                  onChange={(e) => limit(e.target.checked)}
+                />{" "}
+                Full films only
+              </label>
+            )}
+          </div>
+        )}
         <div className={grid ? "grid" : "row"}>
           {arr.slice(0, grid ? 300 : 16).map((m) => (
             <div className="card" key={m.id}>
@@ -278,6 +464,15 @@ export default function App() {
                   }}
                 />
                 <strong>{m.name}</strong>
+                <b className={full(m) ? "available" : "kind"}>
+                  {full(m)
+                    ? Number(localStorage["resume:" + m.id]) > 4
+                      ? "Resume " + time(localStorage["resume:" + m.id])
+                      : "▶ Full film"
+                    : m.trailers?.length
+                      ? "Trailer"
+                      : "Details"}
+                </b>
                 {m.year} ·{" "}
                 {m.type === "series"
                   ? "TV"
@@ -303,10 +498,9 @@ export default function App() {
       </section>
     );
   }
-  const id =
-    item?.type === "Short"
-      ? item.id
-      : item?.trailers?.find((t) => /^[\w-]{11}$/.test(t.source))?.source;
+  const id = full(item)
+    ? item.id
+    : item?.trailers?.find((t) => /^[\w-]{11}$/.test(t.source))?.source;
   const nav = (x, Icon, title) => (
     <a href={"#" + x} aria-label={title} className={page === x ? "active" : ""}>
       <Icon />
@@ -336,7 +530,14 @@ export default function App() {
         )}
       </header>
       {!page ? (
-        <Landing />
+        <>
+          <div className="quick entry">
+            <a href="#free">
+              <Play size={16} /> Watch full films free
+            </a>
+          </div>
+          <Landing />
+        </>
       ) : (
         <main>
           {page === "home" && (
@@ -350,7 +551,7 @@ export default function App() {
             </div>
           )}
           {page === "free" ? (
-            row("Free short films", shorts, true)
+            row("Watch free · Full films", free, true)
           ) : page === "search" ? (
             <>
               <input
@@ -377,7 +578,7 @@ export default function App() {
               true,
             )
           ) : page === "movies" ? (
-            row("Movies", movies, true)
+            row("Movies", [...free, ...movies], true)
           ) : page === "tv" ? (
             row("TV shows", tv, true)
           ) : page === "trending" ? (
@@ -388,9 +589,12 @@ export default function App() {
             )
           ) : (
             <>
+              {resume.length > 0 && row("Continue watching", resume)}
+              {row("Full movies · Classics", free.slice(0, 3))}
+              {row("Free short films", shorts)}
               {row("Popular movies", movies)}
               {row("Top rated movies", top(movies))}
-              {row("Watch free · Blender Studio", shorts)}
+
               {row("Popular TV shows", tv)}
               {row("Top rated TV shows", top(tv))}
             </>
@@ -475,15 +679,31 @@ export default function App() {
                     <p>
                       {item.year} · {item.genre?.join(" · ")} {item.runtime}
                     </p>
+                    {item.type === "series" && <Episodes id={item.id} />}
+                    {!full(item) && (
+                      <p>
+                        Full title unavailable here.{" "}
+                        <a href="#free">
+                          <u>Browse free films</u>
+                        </a>
+                      </p>
+                    )}
                     <AwardBadge movie={item} omdbAwards={item.awards} />
-                    <p>{item.description || "A Blender Studio short film."}</p>
+                    <p>
+                      {item.description ||
+                        (item.type === "Short"
+                          ? "A Blender Studio short film."
+                          : "")}
+                    </p>
                     <p>{item.cast?.slice(0, 5).join(", ")}</p>
                     <div className="line">
                       {id ? (
                         <button className="btn" onClick={() => start(true)}>
                           <Play />
-                          {item.type === "Short"
-                            ? "Watch film"
+                          {full(item)
+                            ? Number(localStorage["resume:" + id]) > 4
+                              ? "Resume " + time(localStorage["resume:" + id])
+                              : "Watch film"
                             : "Watch trailer"}
                         </button>
                       ) : (

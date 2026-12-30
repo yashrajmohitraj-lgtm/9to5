@@ -503,3 +503,50 @@ body:has(.shade) {
   background: #183447;
   color: white;
 }
+.available,
+.kind {
+  display: block;
+  font-size: 12px;
+  color: #54637b;
+}
+.available {
+  color: #066750;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.controls input {
+  width: auto;
+}
+.controls button,
+select,
+summary {
+  background: #e4efff;
+  border-radius: 14px;
+  padding: 9px;
+  border: 0;
+  font: inherit;
+  color: #15395b;
+  cursor: pointer;
+}
+details {
+  clear: both;
+  margin: 10px 0;
+}
+summary {
+  margin-bottom: 8px;
+}
+.entry {
+  justify-content: center;
+}
+.shade article:has(video) {
+  width: min(94vw, 940px);
+}
+.shade article video {
+  max-height: 55vh;
+}
