@@ -780,3 +780,56 @@ small {
     font-size: 13px;
   }
 }
+.filmTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.filmTabs a {
+  padding: 9px clamp(9px, 3vw, 18px);
+  border: 1px solid #90afd560;
+  border-radius: 24px;
+  font-size: clamp(12px, 3.4vw, 14px);
+  font-weight: 700;
+  background: var(--surface, #ffffffbb);
+}
+.filmTabs a[aria-current],
+.available {
+  background: linear-gradient(160deg, #294a61, #081b28);
+  color: white;
+}
+.available {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 700;
+  border-radius: 24px;
+  min-height: 40px;
+  margin-top: 9px;
+  padding: 6px;
+  width: 100%;
+  box-shadow: 0 5px 10px #0d253314;
+}
+.available:hover {
+  color: #aed6ff;
+}
+.available svg {
+  color: #91c5ff;
+  flex-shrink: 0;
+}
+.playStatus:not(:empty) {
+  margin: 10px auto;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.screen select {
+  min-width: 0;
+}
+.screen.wide .playStatus {
+  color: white;
+}

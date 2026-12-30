@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { streams } from "./films";
 const files = [
   "superman_the_mad_scientist/Superman-01-The_Mad_Scientist.mp4",
   "superman_mechanical_monsters/superman_mechanical_monsters.mp4",
@@ -7,8 +6,6 @@ const files = [
   "superman_electric_earthquake/superman_electric_earthquake_512kb.mp4",
   "superman_volcano/Superman-08-Volcano.mp4",
   "superman_terror_on_the_midway/Superman-09-Terror_on_the_Midway.mp4",
-  "TheLittlePrincess1939/TheLittlePrincess1939.mp4",
-  "TheThiefOfBagdad1924/TOB1924-512.mp4",
 ];
 const titles = [
   "The Mad Scientist",
@@ -17,34 +14,25 @@ const titles = [
   "Electric Earthquake",
   "Volcano",
   "Terror on the Midway",
-  "The Little Princess",
-  "The Thief of Bagdad",
 ];
-export const additions = files.map((path, i) => {
+export const serial = files.map((path, i) => {
   const id = path.split("/")[0],
     episode = [1, 2, 3, 7, 8, 9][i];
-  streams[id] = "https://archive.org/download/" + path;
   return {
     id,
     episode,
     name: titles[i],
-    type: "Classic",
-    year: [1941, 1941, 1942, 1942, 1942, 1942, 1939, 1924][i],
-    genre: [episode ? "Animation" : i === 6 ? "Drama" : "Adventure"],
-    runtime: [10, 10, 8, 9, 8, 8, 93, 140][i] + " min",
-    poster: episode
-      ? "https://archive.org/services/img/" + id
-      : "https://images.metahub.space/poster/small/" +
-        (i === 6 ? "tt0031580" : "tt0015400") +
-        "/img",
-    description: episode
-      ? "Superman · Theatrical short " + episode + " · Fleischer Studios"
-      : i === 6
-        ? "A boarding school student in London refuses to give up hope when her father goes missing."
-        : "A thief sets off on a fantastic quest to prove himself worthy of a princess.",
+    type: "Episode",
+    year: i < 2 ? 1941 : 1942,
+    genre: ["Animation"],
+    runtime: [10, 10, 8, 9, 8, 8][i] + " min",
+    poster: "https://archive.org/services/img/" + id,
+    origin: "https://archive.org/details/" + id,
+    sources: [{ src: "https://archive.org/download/" + path }],
+    description:
+      "Superman · Theatrical short " + episode + " · Fleischer Studios",
   };
 });
-export const serial = additions.slice(0, 6);
 export function EpisodeNav({ item, jump }) {
   const i = serial.indexOf(item);
   return (

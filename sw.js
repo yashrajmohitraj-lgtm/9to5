@@ -1,4 +1,4 @@
-const version = "cineverse-shell-v5";
+const version = "cineverse-shell-v6";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
@@ -6,17 +6,25 @@ self.addEventListener("install", (event) =>
       .then((c) =>
         c.addAll([
           "./",
-          "./app.js?v=5",
-          "./app.css?v=5",
-          "./logo.svg?v=5",
-          "./manifest.json?v=5",
+          "./app.js?v=6",
+          "./app.css?v=6",
+          "./logo.svg?v=6",
+          "./manifest.json?v=6",
         ]),
       )
       .then(() => self.skipWaiting()),
   ),
 );
 self.addEventListener("activate", (event) =>
-  event.waitUntil(self.clients.claim()),
+  event.waitUntil(
+    (async () => {
+      const old = (await caches.keys()).filter(
+        (k) => k.startsWith("cineverse-shell-") && k !== version,
+      );
+      await Promise.all(old.map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })(),
+  ),
 );
 self.addEventListener("fetch", (event) => {
   const r = event.request,
