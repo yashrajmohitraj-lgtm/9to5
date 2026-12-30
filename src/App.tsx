@@ -31,7 +31,7 @@ const shorts = films.map(([name, id, g, year]) => ({
 }));
 const brand = (
   <a className="brand" href="#">
-    <img width="38" src="logo.svg" />
+    <img width="38" src="logo.svg?v=2" />
     Cine<i>Verse</i>
   </a>
 );
@@ -274,7 +274,7 @@ export default function App() {
                   src={m.poster}
                   onError={(e) => {
                     e.currentTarget.onerror = null;
-                    e.currentTarget.src = "logo.svg";
+                    e.currentTarget.src = "logo.svg?v=2";
                   }}
                 />
                 <strong>{m.name}</strong>
