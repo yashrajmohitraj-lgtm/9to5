@@ -1,3 +1,14 @@
+import collections from "./collections.json";
+import { Spotlight } from "./extra";
+import {
+  additions,
+  serial,
+  EpisodeNav,
+  Preferences,
+  Actions,
+  remember,
+} from "./extra";
+document.documentElement.dataset.theme = localStorage["cv5:theme"] || "light";
 import React, { useState as state, useEffect } from "react";
 import {
   Search,
@@ -182,7 +193,14 @@ const classics = [
   type: "Classic",
   poster: "https://images.metahub.space/poster/small/" + imdb + "/img",
 }));
-const free = [classics[1], classics[2], classics[0], ...shorts];
+const free = [
+  classics[1],
+  classics[2],
+  classics[0],
+  ...additions.slice(6),
+  ...shorts,
+  ...serial,
+];
 const full = (m) => m?.type === "Short" || m?.type === "Classic";
 const time = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
@@ -200,7 +218,7 @@ function Episodes({ id }) {
           .filter((v) => v.season > 0 && v.episode > 0)
           .sort((a, b) => a.season - b.season || a.episode - b.episode);
         set(a);
-        choose(a[0]?.season);
+        choose(Number(localStorage["season:" + id]) || a[0]?.season);
       })
       .catch(() => set([]));
     return () => ac.abort();
@@ -215,7 +233,9 @@ function Episodes({ id }) {
       <select
         aria-label="Season"
         value={season}
-        onChange={(e) => choose(Number(e.target.value))}
+        onChange={(e) =>
+          choose(Number((localStorage["season:" + id] = e.target.value)))
+        }
       >
         {[...new Set(episodes.map((v) => v.season))].map((n) => (
           <option key={n} value={n}>
@@ -239,10 +259,21 @@ function Episodes({ id }) {
     </details>
   );
 }
-function Player({ m, id }) {
+function Player({ m, id, jump }) {
   const [native, set] = state(!!streams[id]),
     [error, fail] = state(false);
   const ref = React.useRef(null);
+  const [count, tick] = state(null);
+  const next = m.episode && serial[serial.indexOf(m) + 1];
+  useEffect(() => {
+    if (count === null) return;
+    if (!count) {
+      jump(next);
+      return;
+    }
+    const timer = setTimeout(() => tick(count - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [count]);
   const archive = m.type === "Classic";
   const box = React.useRef(null);
   const [expanded, expand] = state(false);
@@ -307,6 +338,17 @@ function Player({ m, id }) {
         <>
           <video
             ref={ref}
+            onEnded={() => {
+              localStorage["done:" + id] = "yes";
+              localStorage.removeItem("resume:" + id);
+              if (next && localStorage["cv5:next"] === "yes") tick(5);
+            }}
+            onPlay={() => tick(null)}
+            onKeyDown={(e) => {
+              if (e.key === "f") fullscreen();
+              if (e.key === "j") ref.current.currentTime -= 10;
+              if (e.key === "l") ref.current.currentTime += 10;
+            }}
             controls
             autoPlay
             playsInline
@@ -328,10 +370,27 @@ function Player({ m, id }) {
             onError={recover}
             src={source ? alternatives[id] : streams[id]}
           />
+          {count !== null && (
+            <button onClick={() => tick(null)}>
+              Next in {count}s · Cancel
+            </button>
+          )}
           {error ? (
             <p>Video unavailable here. Try the Internet Archive link below.</p>
           ) : (
             <div className="controls">
+              {document.pictureInPictureEnabled && (
+                <button
+                  onClick={() => {
+                    (document.pictureInPictureElement
+                      ? document.exitPictureInPicture()
+                      : ref.current.requestPictureInPicture()
+                    ).catch(() => alert("Picture-in-picture unavailable"));
+                  }}
+                >
+                  Mini player
+                </button>
+              )}
               <button onClick={() => (ref.current.currentTime -= 10)}>
                 −10s
               </button>
@@ -392,9 +451,13 @@ function Player({ m, id }) {
 export default function App() {
   const [genre, pick] = state(""),
     [only, limit] = state(false);
-  const route = () => location.hash.slice(1);
+  const route = () =>
+    location.hash.startsWith("#title/") ? "home" : location.hash.slice(1);
+  const [sort, order] = state("Featured"),
+    [year, changeYear] = state(""),
+    [expanded, more] = state("");
   const [page, go] = state(route),
-    [catalog, update] = state(data),
+    [feed, update] = state(data),
     [q, query] = state(""),
     [item, show] = state(null),
     [play, start] = state(false),
@@ -405,13 +468,23 @@ export default function App() {
         return [];
       }
     });
+  function jump(m) {
+    show(m);
+    start(true);
+  }
   function close() {
+    if (location.hash.startsWith("#title/"))
+      history.replaceState(null, "", "#home");
     show(null);
     start(false);
   }
   useEffect(() => {
     const change = () => {
-      close();
+      show(null);
+      start(false);
+      order("Featured");
+      changeYear("");
+      more("");
       go(route());
       query("");
       pick("");
@@ -452,10 +525,45 @@ export default function App() {
         Number(localStorage["seen:" + b.id] || 0) -
         Number(localStorage["seen:" + a.id] || 0),
     );
-  const all = [...free, ...catalog],
+  const catalog = [
+      ...new Map(
+        [...data, ...collections, ...feed].map((m) => [m.id, m]),
+      ).values(),
+    ],
+    all = [...free, ...catalog],
     movies = catalog.filter((m) => m.type === "movie"),
     tv = catalog.filter((m) => m.type === "series"),
     top = (a) => [...a].sort((a, b) => b.imdbRating - a.imdbRating);
+  const recents = JSON.parse(localStorage["cv5:recent"] || "[]")
+    .map((id) => all.find((x) => x.id === id))
+    .filter(Boolean);
+  const interests = new Set(
+    all.filter((x) => saved.includes(x.id)).flatMap((x) => x.genre || []),
+  );
+  const picks = top(
+    catalog.filter(
+      (x) => !saved.includes(x.id) && x.genre?.some((g) => interests.has(g)),
+    ),
+  );
+  useEffect(() => {
+    if (item?.id) {
+      remember("cv5:recent", item.id);
+      if (q.trim()) remember("cv5:search", q.trim());
+      document.title = item.name + " · CineVerse";
+    } else document.title = "CineVerse · Movies & TV";
+  }, [item]);
+  useEffect(() => {
+    function linked() {
+      if (location.hash.startsWith("#title/")) {
+        const id = location.hash.slice(7);
+        const m = all.find((x) => x.id === id);
+        if (m) show(m);
+      }
+    }
+    linked();
+    window.addEventListener("hashchange", linked);
+    return () => window.removeEventListener("hashchange", linked);
+  }, [catalog]);
   function mark(m) {
     let next = saved.includes(m.id)
       ? saved.filter((x) => x !== m.id)
@@ -477,6 +585,20 @@ export default function App() {
     </button>
   );
   function row(title, arr, grid = false) {
+    const horizontal = !grid;
+    if (horizontal && expanded === title) grid = true;
+    if (grid)
+      arr = arr
+        .filter((m) => !year || String(m.year).slice(0, 4) === year)
+        .sort((a, b) =>
+          sort === "Newest"
+            ? parseInt(b.year) - parseInt(a.year)
+            : sort === "Rating"
+              ? (+b.imdbRating || 0) - (+a.imdbRating || 0)
+              : sort === "A–Z"
+                ? a.name.localeCompare(b.name)
+                : 0,
+        );
     if (grid)
       arr = arr.filter(
         (m) => (!genre || m.genre?.includes(genre)) && (!only || full(m)),
@@ -485,9 +607,50 @@ export default function App() {
       <section key={title}>
         <h2>
           <u>{title}</u>
+          {horizontal && (arr.length > 3 || grid) && (
+            <button
+              className="more"
+              onClick={() => {
+                more(grid ? "" : title);
+                changeYear("");
+                pick("");
+                order("Featured");
+              }}
+            >
+              {grid ? "Collapse" : "View all"}
+            </button>
+          )}
         </h2>
         {grid && (
           <div className="controls">
+            <select
+              aria-label="Sort"
+              value={sort}
+              onChange={(e) => order(e.target.value)}
+            >
+              {["Featured", "Newest", "Rating", "A–Z"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Year"
+              value={year}
+              onChange={(e) => changeYear(e.target.value)}
+            >
+              <option value="">All years</option>
+              {[
+                ...new Set(
+                  all
+                    .map((m) => String(m.year).slice(0, 4))
+                    .filter((x) => /^\d{4}$/.test(x)),
+                ),
+              ]
+                .sort()
+                .reverse()
+                .map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+            </select>
             <select
               aria-label="Genre"
               value={genre}
@@ -513,7 +676,7 @@ export default function App() {
           </div>
         )}
         <div className={grid ? "grid" : "row"}>
-          {arr.slice(0, grid ? 300 : 16).map((m) => (
+          {arr.slice(0, grid ? arr.length : 16).map((m) => (
             <div className="card" key={m.id}>
               <button onClick={() => show(m)}>
                 <img
@@ -522,25 +685,33 @@ export default function App() {
                   src={m.poster}
                   onError={(e) => {
                     e.currentTarget.onerror = null;
-                    e.currentTarget.src = "logo.svg?v=2";
+                    if (!e.currentTarget.src.includes("logo.svg"))
+                      e.currentTarget.src = "logo.svg?v=5";
                   }}
                 />
-                <strong>{m.name}</strong>
+                <strong>
+                  {localStorage["done:" + m.id] ? "✓ " : ""}
+                  {m.name}
+                </strong>
                 <b className={full(m) ? "available" : "kind"}>
                   {full(m)
                     ? Number(localStorage["resume:" + m.id]) > 4
                       ? "Resume " + time(localStorage["resume:" + m.id])
-                      : "▶ Full film"
+                      : m.episode
+                        ? "▶ Episode " + m.episode
+                        : "▶ Full film"
                     : m.trailers?.length
                       ? "Trailer"
                       : "Details"}
                 </b>
                 {m.year} ·{" "}
-                {m.type === "series"
-                  ? "TV"
-                  : m.type === "Short"
-                    ? "Short"
-                    : "Movie"}
+                {m.episode
+                  ? "Episode"
+                  : m.type === "series"
+                    ? "TV"
+                    : m.type === "Short"
+                      ? "Short"
+                      : "Movie"}
                 <label>
                   <Star size={14} fill="currentColor" />
                   {m.imdbRating || "Free"}
@@ -599,6 +770,17 @@ export default function App() {
             </a>
           </div>
           <Landing />
+          <section className="faq">
+            <h2>Questions</h2>
+            <details>
+              <summary>What can I watch?</summary>Open Watch free for full films
+              and selected episodes. Other titles offer trailers or details.
+            </details>
+            <details>
+              <summary>Where is my list saved?</summary>In this browser. Export
+              a backup in Settings before clearing site data.
+            </details>
+          </section>
         </>
       ) : (
         <main>
@@ -622,10 +804,19 @@ export default function App() {
                 value={q}
                 onChange={(e) => query(e.target.value)}
               />
+              {!q && (
+                <div className="controls">
+                  {JSON.parse(localStorage["cv5:search"] || "[]").map((x) => (
+                    <button key={x} onClick={() => query(x)}>
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              )}
               {row(
                 "Search",
                 all.filter((m) =>
-                  [m.name, m.genre, m.cast]
+                  [m.name, m.genre, m.cast, m.director, m.country, m.year]
                     .join(" ")
                     .toLowerCase()
                     .includes(q.trim().toLowerCase()),
@@ -640,9 +831,12 @@ export default function App() {
               true,
             )
           ) : page === "movies" ? (
-            row("Movies", [...free, ...movies], true)
+            row("Movies", [...free.filter((x) => !x.episode), ...movies], true)
           ) : page === "tv" ? (
-            row("TV shows", tv, true)
+            <>
+              {row("Superman · Selected episodes", serial)}
+              {row("TV shows", tv, true)}
+            </>
           ) : page === "trending" ? (
             row(
               "Trending",
@@ -651,14 +845,40 @@ export default function App() {
             )
           ) : (
             <>
+              <Spotlight items={free.slice(0, 5)} open={jump} />
               {resume.length > 0 && row("Continue watching", resume)}
-              {row("Full movies · Classics", free.slice(0, 3))}
+              {row("Full movies · Classics", free.slice(0, 5))}
+              {row("Superman · Selected episodes", serial)}
+              {recents.length > 0 && row("Recently viewed", recents)}
+              {picks.length > 0 && row("For you", picks)}
               {row("Free short films", shorts)}
-              {row("Popular movies", movies)}
+              {["Bollywood", "South Indian cinema", "Anime"].map((g) =>
+                row(
+                  g,
+                  collections.filter((m) => m.collection === g),
+                ),
+              )}
+              {row(
+                "Popular movies",
+                feed.filter((m) => m.type === "movie"),
+              )}
               {row("Top rated movies", top(movies))}
 
               {row("Popular TV shows", tv)}
               {row("Top rated TV shows", top(tv))}
+              {[
+                "Action",
+                "Comedy",
+                "Animation",
+                "Adventure",
+                "Drama",
+                "Fantasy",
+                "Sci-Fi",
+                "Documentary",
+              ].map((g) => {
+                const a = catalog.filter((m) => m.genre?.includes(g));
+                return a.length ? row(g, a) : null;
+              })}
             </>
           )}
         </main>
@@ -721,6 +941,7 @@ export default function App() {
                 )}
                 {item === "Settings" && (
                   <>
+                    <Preferences />
                     <p>
                       Bookmarks and progress are saved on this device. To
                       install, choose Add to Home Screen in your browser.
@@ -734,7 +955,10 @@ export default function App() {
             ) : (
               <>
                 {play ? (
-                  <Player id={id} m={item} />
+                  <>
+                    <Player key={id} id={id} m={item} jump={jump} />
+                    {item.episode && <EpisodeNav item={item} jump={jump} />}
+                  </>
                 ) : (
                   <>
                     <img className="cover" src={item.poster} alt="" />
@@ -750,6 +974,7 @@ export default function App() {
                         </a>
                       </p>
                     )}
+                    <Actions item={item} />
                     <AwardBadge movie={item} omdbAwards={item.awards} />
                     <p>
                       {item.description ||
@@ -765,7 +990,9 @@ export default function App() {
                           {full(item)
                             ? Number(localStorage["resume:" + id]) > 4
                               ? "Resume " + time(localStorage["resume:" + id])
-                              : "Watch film"
+                              : item.episode
+                                ? "Play episode"
+                                : "Watch film"
                             : "Watch trailer"}
                         </button>
                       ) : (
