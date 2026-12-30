@@ -18,7 +18,7 @@ import {
   Play,
   Shuffle,
 } from "lucide-react";
-import { films, streams } from "./films";
+import { films, streams, alternatives } from "./films";
 import { AwardBadge } from "./components/MovieBadges";
 import data from "../catalog.json";
 const shorts = films.map(([name, id, g, year]) => ({
@@ -44,7 +44,7 @@ const info = {
   About:
     "CineVerse is a guide to films and TV shows. Explore the catalog, play trailers or watch a free Blender Studio short.",
   "Privacy Policy":
-    "Bookmarks and film progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Video playback uses YouTube, W3C or Internet Archive. These services receive connection information such as your IP address.",
+    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Video playback uses YouTube, W3C or Internet Archive. These services receive connection information such as your IP address.",
   "Terms of Use":
     "Use this guide for personal discovery. Playback depends on the availability and terms of the original provider.",
   "Content & Copyright":
@@ -244,8 +244,65 @@ function Player({ m, id }) {
     [error, fail] = state(false);
   const ref = React.useRef(null);
   const archive = m.type === "Classic";
+  const box = React.useRef(null);
+  const [expanded, expand] = state(false);
+  const [source, select] = state(() =>
+    localStorage["quality:" + id] === "1" && alternatives[id] ? 1 : 0,
+  );
+  const attempted = React.useRef(new Set());
+  function switchTo(n, manual = true) {
+    if (manual) attempted.current.clear();
+    fail(false);
+    select(n);
+    if (manual) localStorage["quality:" + id] = String(n);
+  }
+  function recover() {
+    attempted.current.add(source);
+    if (alternatives[id] && !attempted.current.has(1 - source))
+      switchTo(1 - source, false);
+    else if (archive) fail(true);
+    else set(false);
+  }
+  useEffect(() => {
+    const sync = () => expand(document.fullscreenElement === box.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  async function fullscreen() {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (expanded) return expand(false);
+    try {
+      if (box.current.requestFullscreen) await box.current.requestFullscreen();
+      else if (native && ref.current?.webkitEnterFullscreen)
+        ref.current.webkitEnterFullscreen();
+      else expand(true);
+    } catch {
+      expand(true);
+    }
+  }
   return (
-    <>
+    <div ref={box} className={"screen" + (expanded ? " wide" : "")}>
+      <div className="cinemaBar">
+        {alternatives[id] ? (
+          <select
+            aria-label="Stream quality"
+            value={source}
+            onChange={(e) => switchTo(Number(e.target.value))}
+          >
+            <option value="0">
+              {id === "TheGeneral1926" ? "Data saver" : "Standard"}
+            </option>
+            <option value="1">
+              {id === "TheGeneral1926" ? "Higher quality" : "Data saver"}
+            </option>
+          </select>
+        ) : (
+          <span>{native ? "Built-in player" : "YouTube"}</span>
+        )}
+        <button onClick={fullscreen}>
+          {expanded ? "↙ Exit fullscreen" : "⛶ Fullscreen"}
+        </button>
+      </div>
       {native ? (
         <>
           <video
@@ -268,8 +325,8 @@ function Player({ m, id }) {
                 localStorage["seen:" + id] = Date.now();
               }
             }}
-            onError={() => (archive ? fail(true) : set(false))}
-            src={streams[id]}
+            onError={recover}
+            src={source ? alternatives[id] : streams[id]}
           />
           {error ? (
             <p>Video unavailable here. Try the Internet Archive link below.</p>
@@ -307,6 +364,7 @@ function Player({ m, id }) {
         </>
       ) : (
         <iframe
+          allowFullScreen
           title={m.name}
           allow="autoplay; fullscreen; picture-in-picture"
           src={"https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1"}
@@ -328,7 +386,7 @@ function Player({ m, id }) {
       >
         Open on {archive ? "Internet Archive" : "YouTube"} ↗
       </a>
-    </>
+    </div>
   );
 }
 export default function App() {
@@ -362,7 +420,11 @@ export default function App() {
     };
     window.onhashchange = change;
     window.onkeydown = (e) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !document.fullscreenElement) {
+        const exit = document.querySelector(".wide .cinemaBar button");
+        if (exit) exit.click();
+        else close();
+      }
     };
     Promise.all(
       ["movie", "series"].map((t) =>

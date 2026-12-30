@@ -550,3 +550,62 @@ summary {
 .shade article video {
   max-height: 55vh;
 }
+.cinemaBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.cinemaBar button {
+  border-radius: 22px;
+  background: #11293d;
+  color: white;
+  padding: 10px 14px;
+  white-space: nowrap;
+}
+.screen.wide,
+.screen:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #050b12;
+  color: white;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  overflow: auto;
+}
+.shade article .screen:is(.wide, :fullscreen) :is(video, iframe) {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  background: black;
+  object-fit: contain;
+}
+.screen.wide a {
+  color: #acd3ff;
+}
+.screen.wide .controls {
+  margin: 4px auto;
+}
+.screen.wide .cinemaBar button {
+  background: #254869;
+}
+@media (max-height: 490px) {
+  .screen.wide .controls,
+  .screen.wide > a,
+  .screen.wide > button {
+    display: none;
+  }
+  .screen.wide .cinemaBar {
+    margin: 0;
+  }
+  .screen.wide {
+    padding: 2px;
+  }
+}
