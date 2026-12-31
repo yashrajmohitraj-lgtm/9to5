@@ -1,3 +1,12 @@
+import { sequence } from "./extra";
+import {
+  variants,
+  SourceMenu,
+  PlaylistMenu,
+  isHls,
+  attachPlaylist,
+  episodes as licensed,
+} from "./streams";
 import collections from "./collections.json";
 import { Spotlight } from "./extra";
 import { serial, EpisodeNav, Preferences, Actions, remember } from "./extra";
@@ -23,7 +32,8 @@ import {
   Shuffle,
 } from "lucide-react";
 import { films as shorts } from "./films";
-import { features } from "./features";
+import { features as classics } from "./features";
+import streams from "./streams.json";
 import { AwardBadge } from "./components/MovieBadges";
 import data from "../catalog.json";
 const brand = (
@@ -137,7 +147,16 @@ function Landing() {
     </main>
   );
 }
-const free = [...features, ...shorts, ...serial];
+const features = [
+  ...classics,
+  ...data.filter(
+    (m) =>
+      m.type === "movie" &&
+      streams.movies[m.id]?.some((f) => f.src?.startsWith("https://")) &&
+      !classics.some((c) => c.id === m.id),
+  ),
+];
+const free = [...features, ...shorts, ...serial, ...licensed];
 const playable = new Set(free);
 const canWatch = (m) => playable.has(m);
 const isMovie = (m) => features.includes(m);
@@ -154,7 +173,7 @@ const playLabel = (m) => {
 };
 const time = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-function Episodes({ id }) {
+function Episodes({ id, jump }) {
   const [episodes, set] = state(null),
     [season, choose] = state(0);
   useEffect(() => {
@@ -200,6 +219,18 @@ function Episodes({ id }) {
             <summary>
               {v.episode}. {v.name || v.title || "Episode " + v.episode}
             </summary>
+            {licensed
+              .filter(
+                (e) =>
+                  e.seriesId === id &&
+                  e.season === season &&
+                  e.episode === v.episode,
+              )
+              .map((e) => (
+                <button key={e.id} className="btn" onClick={() => jump(e)}>
+                  {playLabel(e)}
+                </button>
+              ))}
             {v.overview ||
               v.description ||
               v.released?.slice(0, 10) ||
@@ -210,7 +241,8 @@ function Episodes({ id }) {
   );
 }
 function Player({ m, id, jump }) {
-  const sources = canWatch(m) ? m.sources : null;
+  const sources = React.useMemo(() => (canWatch(m) ? variants(m) : []), [m]);
+  const [manifest, setManifest] = state(null);
   const native = Boolean(sources?.length);
   const [status, setStatus] = state("loading");
   const [attempt, retry] = state(0);
@@ -218,7 +250,8 @@ function Player({ m, id, jump }) {
   const resumeAt = React.useRef(Number(localStorage["resume:" + id]) || 0);
   const ref = React.useRef(null);
   const [count, tick] = state(null);
-  const next = m.episode && serial[serial.indexOf(m) + 1];
+  const series = m.episode ? sequence(m) : [];
+  const next = series[series.indexOf(m) + 1];
   useEffect(() => {
     if (count === null) return;
     if (!count) {
@@ -232,7 +265,9 @@ function Player({ m, id, jump }) {
   const box = React.useRef(null);
   const [expanded, expand] = state(false);
   const [source, select] = state(() =>
-    localStorage["quality:" + id] === "1" && sources?.[1] ? 1 : 0,
+    sources[Number(localStorage["quality:" + id])]
+      ? Number(localStorage["quality:" + id])
+      : 0,
   );
   const attempted = React.useRef(new Set<number>());
   function switchTo(n, manual = true) {
@@ -242,6 +277,9 @@ function Player({ m, id, jump }) {
     }
     tick(null);
     setStatus("loading");
+    if (ref.current?.currentTime > 0)
+      resumeAt.current = ref.current.currentTime;
+    setManifest(null);
     select(n);
     retry((x) => x + 1);
   }
@@ -259,7 +297,17 @@ function Player({ m, id, jump }) {
       clearTimeout(timeout);
       v.pause();
       attempted.current.add(source);
-      const other = sources.findIndex((_, i) => !attempted.current.has(i));
+      const current = sources[source];
+      const other = sources
+        .map((f, i) => ({ f, i }))
+        .filter(
+          ({ f, i }) => f.audio === current.audio && !attempted.current.has(i),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.f.label === current.label) -
+            Number(a.f.label === current.label),
+        )[0]?.i;
       if (other >= 0) switchTo(other, false);
       else setStatus("failed");
     };
@@ -290,19 +338,31 @@ function Player({ m, id, jump }) {
     v.addEventListener("waiting", wait);
     v.addEventListener("seeking", wait);
     v.addEventListener("seeked", seeked);
-    v.src = sources[source].src;
-    v.playbackRate = rate;
-    const play = v.play();
-    wait();
-    play?.catch((e) => {
-      if (disposed || e.name === "AbortError") return;
-      if (e.name === "NotAllowedError") {
-        clearTimeout(timeout);
-        setStatus("blocked");
-      } else recover();
-    });
+    const start = () => {
+      if (disposed) return;
+      v.playbackRate = rate;
+      const play = v.play();
+      wait();
+      play?.catch((e) => {
+        if (disposed || e.name === "AbortError") return;
+        if (e.name === "NotAllowedError") {
+          clearTimeout(timeout);
+          setStatus("blocked");
+        } else recover();
+      });
+    };
+    const file = sources[source];
+    let detach;
+    if (isHls(file)) {
+      timeout = setTimeout(recover, 25000);
+      detach = attachPlaylist(v, file.src, start, recover, setManifest);
+    } else {
+      v.src = file.src;
+      start();
+    }
     return () => {
       disposed = true;
+      detach?.();
       clearTimeout(timeout);
       v.removeEventListener("error", recover);
       v.removeEventListener("playing", ready);
@@ -335,33 +395,21 @@ function Player({ m, id, jump }) {
   return (
     <div ref={box} className={"screen" + (expanded ? " wide" : "")}>
       <div className="cinemaBar">
-        {sources?.length > 1 ? (
-          <select
-            aria-label="Stream quality"
-            value={source}
-            onChange={(e) => switchTo(Number(e.target.value))}
-          >
-            {sources.map((file, i) => (
-              <option key={file.src} value={i}>
-                {file.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span>
-            {native
-              ? "Built-in player"
-              : canWatch(m)
-                ? "Short · YouTube"
-                : "Trailer · YouTube"}
-          </span>
-        )}
+        <span>
+          {native
+            ? "Built-in player"
+            : canWatch(m)
+              ? "Short · YouTube"
+              : "Trailer · YouTube"}
+        </span>
         <button onClick={fullscreen}>
           {expanded ? "↙ Exit fullscreen" : "⛶ Fullscreen"}
         </button>
       </div>
       {native ? (
         <>
+          <SourceMenu files={sources} index={source} change={switchTo} />
+          <PlaylistMenu key={"hls-"+attempt} manifest={manifest} />
           <video
             ref={ref}
             poster={m.poster}
@@ -385,7 +433,8 @@ function Player({ m, id, jump }) {
               const v = e.currentTarget,
                 t = resumeAt.current;
               v.playbackRate = rate;
-              if (t > 4 && t < v.duration - 5) v.currentTime = t;
+              if (t > (attempt ? 0 : 4) && t < v.duration - 5)
+                v.currentTime = t;
             }}
             onTimeUpdate={(e) => {
               const v = e.currentTarget;
@@ -404,7 +453,9 @@ function Player({ m, id, jump }) {
               (attempted.current.size
                 ? "Trying another copy…"
                 : isMovie(m)
-                  ? "Loading full movie · " + m.runtime + "…"
+                  ? "Loading full movie" +
+                    (m.runtime ? " · " + m.runtime : "") +
+                    "…"
                   : "Loading video…")}
             {status === "blocked" && (
               <button
@@ -487,13 +538,21 @@ function Player({ m, id, jump }) {
           src={"https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1"}
         />
       )}
-      <a
-        href={archive || "https://www.youtube.com/watch?v=" + id}
-        target="_blank"
-        rel="noopener"
-      >
-        Open on {archive ? "Internet Archive" : "YouTube"} ↗
-      </a>
+      {(!native || archive) && (
+        <a
+          href={archive || "https://www.youtube.com/watch?v=" + id}
+          target="_blank"
+          rel="noopener"
+        >
+          Open on{" "}
+          {archive
+            ? archive.startsWith("https://archive.org/")
+              ? "Internet Archive"
+              : "provider"
+            : "YouTube"}{" "}
+          ↗
+        </a>
+      )}
     </div>
   );
 }
@@ -578,11 +637,16 @@ export default function App() {
     );
   const catalog = [
       ...new Map(
-        [...data, ...collections, ...feed].map((m) => [m.id, m]),
+        [
+          ...data,
+          ...collections,
+          ...feed,
+          ...features.slice(classics.length),
+        ].map((m) => [m.id, m]),
       ).values(),
     ],
-    all = [...free, ...catalog],
-    movies = catalog.filter((m) => m.type === "movie"),
+    all = [...free, ...catalog.filter((m) => !features.includes(m))],
+    movies = catalog.filter((m) => m.type === "movie" && !features.includes(m)),
     tv = catalog.filter((m) => m.type === "series"),
     top = (a) => [...a].sort((a, b) => b.imdbRating - a.imdbRating);
   const recents = JSON.parse(localStorage["cv5:recent"] || "[]")
@@ -743,7 +807,7 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     if (!e.currentTarget.src.includes("logo.svg"))
-                      e.currentTarget.src = "logo.svg?v=6";
+                      e.currentTarget.src = "logo.svg?v=7";
                   }}
                 />
                 <strong>
@@ -760,7 +824,11 @@ export default function App() {
                       : "Movie"}
                 {!canWatch(m) && (
                   <b className="kind">
-                    {trailerId(m) ? "Trailer only" : "Details only"}
+                    {licensed.some((e) => e.seriesId === m.id)
+                      ? "Selected episodes"
+                      : trailerId(m)
+                        ? "Trailer only"
+                        : "Details only"}
                   </b>
                 )}
                 {m.type === "Short" && !m.sources && (
@@ -929,6 +997,14 @@ export default function App() {
           ) : page === "tv" ? (
             <>
               {row("Superman · Selected episodes", serial)}
+              {[...new Set(licensed.map((e) => e.seriesId))].map((key) => (
+                <React.Fragment key={key}>
+                  {row(
+                    licensed.find((e) => e.seriesId === key).seriesName,
+                    licensed.filter((e) => e.seriesId === key),
+                  )}
+                </React.Fragment>
+              ))}
               {row("TV guides & trailers", tv, true)}
             </>
           ) : page === "trending" ? (
@@ -1061,11 +1137,15 @@ export default function App() {
                     <p>
                       {item.year} · {item.genre?.join(" · ")} {item.runtime}
                     </p>
-                    {item.type === "series" && <Episodes id={item.id} />}
+                    {item.type === "series" && (
+                      <Episodes id={item.id} jump={jump} />
+                    )}
                     {!canWatch(item) && (
                       <p>
                         {item.type === "series"
-                          ? "Episodes unavailable here."
+                          ? licensed.some((e) => e.seriesId === item.id)
+                            ? "Selected episodes available in TV."
+                            : "Episodes unavailable here."
                           : "Full movie unavailable here."}{" "}
                         <a href="#free">
                           <u>Browse free films</u>

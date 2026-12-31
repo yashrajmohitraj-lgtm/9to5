@@ -833,3 +833,28 @@ small {
 .screen.wide .playStatus {
   color: white;
 }
+.streamOptions {
+  display:grid;
+  grid-template-columns: 1fr 1fr .85fr;
+  gap:6px;
+  margin:0 0 10px;
+}
+.streamOptions label {
+  font-size:12px;
+  font-weight:600;
+  min-width:0;
+}
+.streamOptions select {
+  display:block;
+  width:100%;
+  font-size:13px;
+  padding:9px 4px;
+  margin-top:4px;
+  opacity:1;
+}
+.streamOptions select:disabled { appearance:none; cursor:default; text-align:center }
+.controls select { max-width:100% }
+@media(max-height:490px) {
+  .screen.wide .streamOptions label {font-size:0}
+  .screen.wide .streamOptions {margin-bottom:2px}
+}

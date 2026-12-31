@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { episodes } from "./streams";
 const files = [
   "superman_the_mad_scientist/Superman-01-The_Mad_Scientist.mp4",
   "superman_mechanical_monsters/superman_mechanical_monsters.mp4",
@@ -21,6 +22,8 @@ export const serial = files.map((path, i) => {
   return {
     id,
     episode,
+    seriesId: "superman-shorts",
+    season: 1,
     name: titles[i],
     type: "Episode",
     year: i < 2 ? 1941 : 1942,
@@ -33,23 +36,45 @@ export const serial = files.map((path, i) => {
       "Superman · Theatrical short " + episode + " · Fleischer Studios",
   };
 });
+export function sequence(item) {
+  return [...serial, ...episodes].filter((e) => e.seriesId === item.seriesId);
+}
 export function EpisodeNav({ item, jump }) {
+  const serial = sequence(item);
   const i = serial.indexOf(item);
+  useEffect(() => {
+    localStorage["season:" + item.seriesId] = String(item.season);
+  }, [item]);
   return (
     <div className="controls">
       <button disabled={!i} onClick={() => jump(serial[i - 1])}>
         ← Prev
       </button>
       <select
+        aria-label="Season"
+        value={item.season}
+        onChange={(e) => jump(serial.find((m) => m.season === +e.target.value))}
+      >
+        {[...new Set(serial.map((m) => m.season))].map((n) => (
+          <option key={n} value={n}>
+            Season {n}
+          </option>
+        ))}
+      </select>
+      <select
         aria-label="Episode"
         value={i}
         onChange={(e) => jump(serial[+e.target.value])}
       >
-        {serial.map((m, n) => (
-          <option key={m.id} value={n}>
-            {localStorage["done:" + m.id] ? "✓ " : ""}E{m.episode} · {m.name}
-          </option>
-        ))}
+        {serial.map(
+          (m, n) =>
+            m.season === item.season && (
+              <option key={m.id} value={n}>
+                {localStorage["done:" + m.id] ? "✓ " : ""}E{m.episode} ·{" "}
+                {m.name}
+              </option>
+            ),
+        )}
       </select>
       <button
         disabled={i === serial.length - 1}
