@@ -807,7 +807,7 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     if (!e.currentTarget.src.includes("logo.svg"))
-                      e.currentTarget.src = "logo.svg?v=7";
+                      e.currentTarget.src = "logo.svg?v=8";
                   }}
                 />
                 <strong>
