@@ -1,3 +1,4 @@
+import { providerList } from "../../src/providers.js";
 import { youtubeId } from "../../src/youtube.js";
 const response = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -82,6 +83,13 @@ function clean(item) {
 export async function onRequest({ request, env }) {
   const db = env.STUDIO;
   if (!db) return response({ error: "Publishing is unavailable." }, 503);
+  if (
+    request.method === "GET" &&
+    new URL(request.url).searchParams.get("servers") === "1"
+  )
+    return response({
+      servers: providerList(await db.get("player-servers", "json")),
+    });
   const read = async () =>
     (await db.get("titles", "json")) || { version: "0", titles: [] };
   if (request.method === "GET") return response(await read());

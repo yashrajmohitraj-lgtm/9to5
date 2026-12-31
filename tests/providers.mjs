@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {providerList,sourceUrl} from "../src/providers.js";
+const entry = {enabled:true,idType:"imdb",movie:"https://player.example/movie/{id}",tv:"https://player.example/tv/{id}/{season}/{episode}"};
+const [a,b,c,d]=providerList([entry,{...entry,idType:"tmdb"},{...entry,enabled:false},{...entry,movie:"javascript:{id}"}]);
+const movie={type:"movie",id:"tt0032599"};
+assert.equal(sourceUrl(a,movie),"https://player.example/movie/tt0032599");
+assert.equal(sourceUrl(b,movie),null);
+assert.equal(sourceUrl(b,movie,3085),"https://player.example/movie/3085");
+assert.equal(sourceUrl(c,movie),null);
+assert.equal(sourceUrl(d,movie),null);
+const show={type:"series",id:"tt123"};
+assert.equal(sourceUrl(a,show,1,{season:2,episode:3}),"https://player.example/tv/tt123/2/3");
+assert.equal(sourceUrl(b,show,1,{season:-1,episode:3}),null);
+assert.equal(sourceUrl(b,show,"../path",{season:2,episode:3}),null);
+console.log("PASS template validation, IMDb/TMDB selection, TV episodes, disabled slots");

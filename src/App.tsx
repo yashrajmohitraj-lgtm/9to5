@@ -1,3 +1,4 @@
+import { Hybrid, hasCatalogId } from "./Hybrid";
 import { embedded, hindiFilms } from "./youtube";
 import { Studio, loadStudio, additions } from "./studio";
 import { sequence } from "./extra";
@@ -53,11 +54,11 @@ const info = {
   About:
     "Watch full-length classics and shorts on CineVerse. Explore trailers and TV episode guides in the catalog.",
   "Privacy Policy":
-    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Video playback uses YouTube, W3C or Internet Archive. These services receive connection information such as your IP address.",
+    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Playback can use YouTube, W3C, Internet Archive or a selected third-party server. Embedded providers may set cookies or show advertising. These services receive connection information such as your IP address.",
   "Terms of Use":
     "Use this guide for personal discovery. Playback depends on the availability and terms of the original provider.",
   "Content & Copyright":
-    "Catalog data from Cinemeta, posters from MetaHub. Artwork and trailers belong to their rights holders. Short films by Blender Studio. Classic films hosted by Internet Archive. Contact us about corrections or rights concerns.",
+    "Catalog data from Cinemeta, posters from MetaHub. Artwork and trailers belong to their rights holders. Short films by Blender Studio. Classic films hosted by Internet Archive. External streams are served by third-party providers. CineVerse does not host these videos. Availability and rights vary by title and region. Contact us about corrections or rights concerns.",
   Contact: "Send feedback through our GitHub project.",
 };
 function Landing() {
@@ -187,7 +188,7 @@ const playLabel = (m) => {
 };
 const time = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-function Episodes({ id, jump }) {
+function Episodes({ id, jump, openServers }) {
   const [episodes, set] = state(null),
     [season, choose] = state(0);
   useEffect(() => {
@@ -233,6 +234,20 @@ function Episodes({ id, jump }) {
             <summary>
               {v.episode}. {v.name || v.title || "Episode " + v.episode}
             </summary>
+            {openServers &&
+              !licensed.some(
+                (e) =>
+                  e.seriesId === id &&
+                  e.season === season &&
+                  e.episode === v.episode,
+              ) && (
+                <button
+                  className="btn"
+                  onClick={() => openServers(v, episodes)}
+                >
+                  Play episode {v.episode}
+                </button>
+              )}
             {licensed
               .filter(
                 (e) =>
@@ -602,6 +617,12 @@ export default function App() {
         return [];
       }
     });
+  const [external, selectExternal] = state(null);
+  function openServers(selection, guide = []) {
+    selectExternal({ selection, guide });
+    start(true);
+    document.querySelector(".shade article")?.scrollTo(0, 0);
+  }
   function jump(m) {
     if (location.hash.startsWith("#title/"))
       history.replaceState(null, "", "#title/" + m.id);
@@ -837,7 +858,7 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     if (!e.currentTarget.src.includes("logo.svg"))
-                      e.currentTarget.src = "logo.svg?v=10";
+                      e.currentTarget.src = "logo.svg?v=11";
                   }}
                 />
                 <strong>
@@ -856,9 +877,13 @@ export default function App() {
                   <b className="kind">
                     {licensed.some((e) => e.seriesId === m.id)
                       ? "Selected episodes"
-                      : trailerId(m)
-                        ? "Trailer only"
-                        : "Details only"}
+                      : hasCatalogId(m)
+                        ? m.type === "series"
+                          ? "Episode guide"
+                          : "Server options"
+                        : trailerId(m)
+                          ? "Trailer only"
+                          : "Details only"}
                   </b>
                 )}
                 {m.type === "Short" && !m.sources && (
@@ -893,6 +918,7 @@ export default function App() {
       </section>
     );
   }
+  const hybrid = hasCatalogId(item) && !canWatch(item);
   const id = canWatch(item) ? item.id : trailerId(item);
   const filmPage = ["free", "movies", "shorts", "discover"].includes(page);
   const nav = (x, Icon, title) => (
@@ -940,7 +966,8 @@ export default function App() {
             <details>
               <summary>What can I watch?</summary>Open Movies to play
               full-length classics and Hindi movies. Selected episodes are under
-              TV. Other catalog titles have trailers or details.
+              TV. Other catalog titles offer third-party players, trailers or
+              details where available.
             </details>
             <details>
               <summary>Where is my list saved?</summary>In this browser. Export
@@ -981,7 +1008,7 @@ export default function App() {
                 href="#discover"
                 aria-current={page === "discover" ? "page" : undefined}
               >
-                Trailers & info
+                Discover
               </a>
             </div>
           )}
@@ -996,7 +1023,7 @@ export default function App() {
           ) : page === "shorts" ? (
             row("Short films", shorts, true)
           ) : page === "discover" ? (
-            row("Trailers & info", movies, true)
+            row("Discover", movies, true)
           ) : page === "search" ? (
             <>
               <input
@@ -1062,7 +1089,7 @@ export default function App() {
             </>
           ) : page === "trending" ? (
             row(
-              "Trending · Trailers & info",
+              "Trending",
               movies.flatMap((m, i) => [m, tv[i]]).filter(Boolean),
               true,
             )
@@ -1188,7 +1215,18 @@ export default function App() {
               <>
                 {play ? (
                   <>
-                    <Player key={id} id={id} m={item} jump={jump} />
+                    {hybrid && external ? (
+                      <Hybrid
+                        key={item.id}
+                        movie={item}
+                        selection={external.selection}
+                        guide={external.guide}
+                        trailer={trailerId(item)}
+                        back={() => start(false)}
+                      />
+                    ) : (
+                      <Player key={id} id={id} m={item} jump={jump} />
+                    )}
                     {item.episode && <EpisodeNav item={item} jump={jump} />}
                   </>
                 ) : (
@@ -1198,9 +1236,27 @@ export default function App() {
                       {item.year} · {item.genre?.join(" · ")} {item.runtime}
                     </p>
                     {item.type === "series" && (
-                      <Episodes id={item.id} jump={jump} />
+                      <Episodes
+                        id={item.id}
+                        jump={jump}
+                        openServers={hybrid ? openServers : null}
+                      />
                     )}
-                    {!canWatch(item) && (
+                    {hybrid &&
+                      (item.type === "movie" ? (
+                        <button
+                          className="btn"
+                          onClick={() => openServers(null)}
+                        >
+                          <Play /> Play full movie
+                        </button>
+                      ) : (
+                        <p>
+                          Choose a season and episode in the guide to see
+                          playback options.
+                        </p>
+                      ))}
+                    {!hybrid && !canWatch(item) && (
                       <p>
                         {item.type === "series"
                           ? licensed.some((e) => e.seriesId === item.id)
@@ -1223,7 +1279,12 @@ export default function App() {
                     <p>{item.cast?.slice(0, 5).join(", ")}</p>
                     <div className="line">
                       {id ? (
-                        <button className="btn" onClick={() => start(true)}>
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            hybrid ? openServers("trailer") : start(true)
+                          }
+                        >
                           <Play />
                           {canWatch(item) ? playLabel(item) : "Watch trailer"}
                         </button>

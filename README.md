@@ -33,3 +33,11 @@ Production Pages Functions use the STUDIO binding to the CineVerse-Studio KV nam
 ## YouTube embeds
 
 Studio accepts one HTTPS YouTube video per movie or episode. Paste a watch, share or embed link. Use authorized uploads with embedding enabled. CineVerse strips share parameters, opens the official YouTube privacy-enhanced player inside the site and supplies no separate YouTube exit link. YouTube controls availability, branding, ads, quality and audio. The iframe requires no Data API key. Direct file and HLS sources remain separate.
+
+## Catalog player
+
+The original full-film, YouTube, Studio and local sources keep their existing playback routes. Additional catalog titles open a server picker. Opening details does not contact a player. The trailer uses the official YouTube embed. Where to watch opens JustWatch.
+
+Cloudflare KV binding STUDIO has a public player-servers key separate from titles and the private owner credential. Store a JSON array of up to four objects. Each contains enabled (boolean), idType ("imdb" or "tmdb"), movie (HTTPS template containing {id}) and tv (HTTPS template containing {id}, {season} and {episode}). Use only trusted providers cleared for the intended audience. The endpoint /api/studio?servers=1 reads this list on each player open. Changes can take time to propagate. Provider frames use origin referrers and are not sandboxed. They can serve ads. Disable broken or unsafe entries in KV.
+
+Cinemeta supplies missing TMDB IDs. After 25 seconds with no iframe load event, CineVerse tries the next untried server. A load event alone does not establish playback. If the frame loaded, CineVerse instead offers a manual switch to avoid interrupting a working stream. Run node tests/providers.mjs to check routing.
