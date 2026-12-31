@@ -7,6 +7,8 @@ export const sections = [
   "shorts",
   "trending",
   "library",
+  "list",
+  "settings",
   "search",
   "studio",
   "admin",

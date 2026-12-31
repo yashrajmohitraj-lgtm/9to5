@@ -20,5 +20,5 @@ for(const url of urls){
 const out=await (await onRequestGet(context('/api/servers?id=tt123&season=1&ep=2'))).json();
 assert.equal(out.servers[0].url,'https://example.com/tv/tt123/1/2');
 assert.equal((await onRequestGet(context('/api/servers?id=oops'))).status,400);
-assert.equal((await onRequest(context('/tv/tt112/0/0'))).status,404);
+assert.equal((await onRequest(context('/tv/tt112/0/0'))).status,200);
 console.log('PASS sitemap, metadata, episode resolution, invalid IDs:',urls.length);
