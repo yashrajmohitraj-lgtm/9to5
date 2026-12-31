@@ -89,3 +89,33 @@ assert.deepEqual(added.titles[0].sources, [
   { type: "youtube", src: "https://www.youtube.com/watch?v=UBjdi_JXEng" },
 ]);
 console.log("PASS YouTube share links and hostname validation");
+const server = {
+  id: "test",
+  kind: "embed",
+  enabled: true,
+  name: "Demo",
+  movie: "https://video.example/{imdb}",
+  tv: null,
+};
+assert.equal((await call({ server }, "x")).status, 401);
+assert.equal((await call({ server })).status, 200);
+assert.equal((await call({ server: { id: "test", name: "Alt" } })).status, 200);
+assert.equal(
+  (await call({ server: { id: "test", enabled: false } })).status,
+  200,
+);
+assert.deepEqual(JSON.parse(store.get("servers")), [
+  { ...server, name: "Alt", enabled: false },
+]);
+for (const movie of [
+  "javascript:{imdb}",
+  "https://a:b@video.example/{imdb}",
+  "http://video.example/{imdb}",
+  "https://video.example/{unknown}",
+]) {
+  assert.equal((await call({ server: { ...server, movie } })).status, 400);
+}
+assert.deepEqual((await (await call()).json()).titles, added.titles);
+console.log(
+  "PASS owner registry writes, partial edits, disabling, URL validation, title isolation",
+);

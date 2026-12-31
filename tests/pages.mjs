@@ -81,3 +81,93 @@ for (const [path, target] of [
 console.log(
   "PASS history routes, legacy fragments, section redirects, anchors and fallback",
 );
+const entries = [
+  {
+    id: "standard",
+    name: "Standard",
+    kind: "embed",
+    enabled: true,
+    movie: "https://video.example/{imdb}",
+    tv: "https://video.example/{imdb}/{season}/{episode}",
+  },
+  {
+    id: "off",
+    name: "Disabled",
+    kind: "embed",
+    enabled: false,
+    movie: "https://disabled.example/{imdb}",
+  },
+  ...["youtube", "archive"].map((id) => ({
+    id,
+    name: id,
+    kind: "legal",
+    enabled: true,
+  })),
+];
+const lookup = async (query) =>
+  onRequestGet({
+    request: new Request(site + "/api/servers?" + query),
+    env: { STUDIO: { get: async () => entries } },
+  });
+const classic = await lookup("id=tt0032599&type=movie");
+assert.match(classic.headers.get("Cache-Control"), /max-age=300/);
+assert.deepEqual(
+  (await classic.json()).servers.map((s) => s.id),
+  ["archive", "standard"],
+);
+assert.equal(
+  (await (await lookup("id=tt0146645")).json()).servers[0].url,
+  "https://www.youtube-nocookie.com/embed/ACUscDq-s_w",
+);
+assert.deepEqual(
+  (await (await lookup("id=tt0903747&type=tv&season=1&episode=2")).json())
+    .servers,
+  [
+    {
+      id: "standard",
+      name: "Standard",
+      url: "https://video.example/tt0903747/1/2",
+    },
+  ],
+);
+for (const q of [
+  "id=tt1&type=tv",
+  "id=tt1&type=tv&season=-1&episode=1",
+  "id=tt1&type=bad",
+])
+  assert.equal((await lookup(q)).status, 400);
+const original = globalThis.fetch;
+const pub = "pub-" + crypto.randomUUID();
+globalThis.fetch = async (url) => {
+  const type = url.includes("/movie/") ? "movie" : "series";
+  const n = Number(url.match(/skip=(\d+)/)[1]);
+  return Response.json({
+    metas:
+      n > 50
+        ? []
+        : [
+            { id: "tt999999" + n, name: type + n, type },
+            { id: "tt999998", name: "Excluded", type, genre: ["Adult"] },
+          ],
+  });
+};
+const map = await onRequest({
+  request: new Request(site + "/sitemap.xml"),
+  env: {
+    STUDIO: {
+      get: async () => ({
+        titles: [{ id: pub, name: "Studio test", type: "movie" }],
+      }),
+    },
+  },
+});
+globalThis.fetch = original;
+const xml = await map.text();
+assert.match(map.headers.get("Cache-Control"), /3600/);
+for (const str of ["/movie/tt99999950", "/tv/tt99999950", pub, "<lastmod>"])
+  assert.ok(xml.includes(str), str);
+assert.ok(!xml.includes("tt999998"));
+assert.ok((xml.match(/<loc>/g) || []).length <= 5000);
+console.log(
+  "PASS registry priority, TV substitutions, pagination, KV titles, exclusions and caching",
+);

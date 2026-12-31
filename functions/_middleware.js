@@ -1,3 +1,4 @@
+import { sitemap } from "../src/sitemap.js";
 import { listings } from "../src/listings.js";
 import { sections, readPath, seo } from "../src/routes.js";
 const esc = (v) =>
@@ -9,6 +10,11 @@ const esc = (v) =>
 const json = (v) => JSON.stringify(v).replaceAll("<", "\\u003c");
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
+  if (
+    url.pathname === "/sitemap.xml" &&
+    ["GET", "HEAD"].includes(ctx.request.method)
+  )
+    return sitemap(ctx);
   if (
     !["GET", "HEAD"].includes(ctx.request.method) ||
     url.pathname.startsWith("/api/") ||

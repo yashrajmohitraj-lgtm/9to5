@@ -177,11 +177,10 @@ export function player(box, m, ep, signal, next, preview = false) {
         "?autoplay=1&playsinline=1&rel=0",
     );
   if (!files.length) {
-    const q = new URLSearchParams({ id: m.id });
-    if (m.moviedb_id) q.set("tmdb", m.moviedb_id);
+    const q = new URLSearchParams({ id: m.id, type: ep ? "tv" : "movie" });
     if (ep) {
       q.set("season", ep.season);
-      q.set("ep", ep.episode);
+      q.set("episode", ep.episode);
     }
     status.textContent = "Loading server options…";
     const key = "cv5:server." + m.id;
@@ -190,7 +189,7 @@ export function player(box, m, ep, signal, next, preview = false) {
         if (signal.aborted) return;
         const available = servers
           .map((s, i) => ({ ...s, i }))
-          .filter((s) => s.enabled && /^https:\/\//.test(s.url));
+          .filter((s) => s.enabled !== false && /^https:\/\//.test(s.url));
         if (!available.length) throw Error();
         status.textContent = "";
         function choose(s) {

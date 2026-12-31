@@ -1,4 +1,4 @@
-import { providerList } from "../../src/providers.js";
+import { registry, editServer } from "../../src/registry.js";
 import { youtubeId } from "../../src/youtube.js";
 const response = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -88,16 +88,16 @@ export async function onRequest({ request, env }) {
     new URL(request.url).searchParams.get("servers") === "1"
   )
     return response({
-      servers: providerList(
-        (await db.get("servers", "json")) ??
-          (await db.get("player-servers", "json")),
-      ),
+      servers: await registry(db),
     });
   const read = async () =>
     (await db.get("titles", "json")) || { version: "0", titles: [] };
   if (request.method === "GET") return response(await read());
   if (request.method !== "POST") return response({}, 405);
-  if (request.headers.get("Origin") !== new URL(request.url).origin)
+  if (
+    request.headers.has("Origin") &&
+    request.headers.get("Origin") !== new URL(request.url).origin
+  )
     return response({}, 403);
   const token = request.headers.get("Authorization") || "";
   if (!/^Bearer [a-f0-9-]{72}$/.test(token))
@@ -115,15 +115,18 @@ export async function onRequest({ request, env }) {
     return response({ error: "Check your owner key." }, 401);
   if (Number(request.headers.get("content-length")) > 100000)
     return response({}, 413);
-  const current = await read();
+
   try {
     const body = await request.json();
+    if (body.server)
+      return response({ servers: await editServer(db, body.server) });
+    const current = await read();
     if (body.version !== current.version)
       return response({ error: "Catalog changed. Reload and try again." }, 409);
     const id = body.remove || body.item?.id;
     const titles = current.titles.filter((t) => t.id !== id);
     if (!body.remove) {
-      const item = clean(body.item);
+      const item = { ...clean(body.item), updatedAt: new Date().toISOString() };
       if (
         item.episode &&
         titles.some(
