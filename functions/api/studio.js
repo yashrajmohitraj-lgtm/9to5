@@ -88,7 +88,10 @@ export async function onRequest({ request, env }) {
     new URL(request.url).searchParams.get("servers") === "1"
   )
     return response({
-      servers: providerList(await db.get("player-servers", "json")),
+      servers: providerList(
+        (await db.get("servers", "json")) ??
+          (await db.get("player-servers", "json")),
+      ),
     });
   const read = async () =>
     (await db.get("titles", "json")) || { version: "0", titles: [] };

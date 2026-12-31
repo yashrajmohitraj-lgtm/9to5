@@ -1,1 +1,1 @@
-{"private":true,"scripts":{"build":"esbuild src/index.tsx --bundle --minify --outfile=app.js"},"dependencies":{"react":"19.2.3","react-dom":"19.2.3","lucide-react":"0.556.0","esbuild":"0.25.12"}}
+{"private":true,"scripts":{"build":"esbuild src/index.tsx --bundle --minify --outfile=app.js && node scripts/sitemap.mjs"},"dependencies":{"react":"19.2.3","react-dom":"19.2.3","lucide-react":"0.556.0","esbuild":"0.25.12"}}

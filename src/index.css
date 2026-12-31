@@ -273,7 +273,7 @@ u {
   position: relative;
   scroll-snap-align: start;
 }
-.card > button:first-child {
+.card > a:first-child {
   text-align: left;
   width: 100%;
   font-size: 14px;
@@ -668,7 +668,7 @@ strong {
   color: var(--ink, #111b2c);
 }
 p,
-.card > button:first-child,
+.card > a:first-child,
 nav div a,
 .kind,
 small {
@@ -886,3 +886,4 @@ small {
 .hybrid .controls select{max-width:100%;min-width:0}
 .hybrid iframe{display:block;min-height:210px;border-radius:10px}
 @media(min-width:650px){.servers{grid-template-columns:repeat(4,1fr)}}
+.card > a:first-child {display:block}

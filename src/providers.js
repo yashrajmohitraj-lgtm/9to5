@@ -1,7 +1,14 @@
 // These are templates, never page HTML. Validate both metadata and transport.
 export function providerList(input) {
   if (!Array.isArray(input)) return [];
-  return input.slice(0, 4).map((entry, index) => {
+  return input.map((entry, index) => {
+    if (typeof entry === "string")
+      entry = { movie: entry, idType: "imdb", enabled: true };
+    if (entry?.tv)
+      entry = {
+        ...entry,
+        tv: String(entry.tv).replaceAll("{ep}", "{episode}"),
+      };
     const valid = (pattern) => {
       if (typeof pattern !== "string" || !pattern.includes("{id}"))
         return false;
@@ -19,7 +26,9 @@ export function providerList(input) {
         return false;
       }
     };
-    const movie = valid(entry?.movie) ? entry.movie : null;
+    const movie = valid(entry?.movie || entry?.url)
+      ? entry.movie || entry.url
+      : null;
     const tv =
       valid(entry?.tv) &&
       entry.tv.includes("{season}") &&
@@ -28,10 +37,10 @@ export function providerList(input) {
         : null;
     return {
       name: "Server " + (index + 1),
-      idType: entry?.idType === "imdb" ? "imdb" : "tmdb",
+      idType: entry?.idType === "tmdb" ? "tmdb" : "imdb",
       movie,
       tv,
-      enabled: entry?.enabled === true && !!(movie || tv),
+      enabled: entry?.enabled !== false && !!(movie || tv),
     };
   });
 }

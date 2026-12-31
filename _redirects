@@ -1,0 +1,11 @@
+/free /movies 301
+/admin /studio 302
+/home /index.html 200
+/movies /index.html 200
+/discover /index.html 200
+/tv /index.html 200
+/shorts /index.html 200
+/trending /index.html 200
+/library /index.html 200
+/search /index.html 200
+/studio /index.html 200

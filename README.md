@@ -1,6 +1,6 @@
 # CineVerse
 
-CineVerse is a mobile-first React catalog with an in-page player. The Movies tab and `#free` contain full-length classics only. `#shorts`, `#tv` and `#discover` separate shorts, TV episodes and trailer listings. Cinemeta supplies discovery metadata. A trailer ID never supplies a full movie.
+CineVerse is a mobile-first React catalog with an in-page player. Use /movies, /shorts, /tv and /discover for the main collections. Cinemeta supplies discovery metadata. A trailer ID never supplies a full movie.
 
 ## Run locally
 
@@ -24,11 +24,11 @@ Add each playable episode to the episodes array with a unique id, seriesId match
 
 ## CineVerse Studio
 
-Open /#studio from Home or Settings. The device tab keeps private videos in IndexedDB until removed or browser storage is cleared. These files never enter the settings backup. Posters and link-based streams still require network access.
+Open /studio from Home or Settings. The device tab keeps private videos in IndexedDB until removed or browser storage is cleared. These files never enter the settings backup. Posters and link-based streams still require network access.
 
 The owner tab publishes authorized HTTPS streams, including alternate MP4 editions and HLS playlists. Set different server, quality or audio names for each synchronized file. Labels describe the provided files and do not transcode or dub them. The public catalog exposes the URLs. Do not add private tokens. Allow time for KV replication before making another edit.
 
-Production Pages Functions use the STUDIO binding to the CineVerse-Studio KV namespace. Only the titles entry is public. OWNER_KEY is a private administrator credential made from two UUIDs joined without spaces. Read or rotate it in Cloudflare KV, keep it out of version control, and paste it only into the production owner form. Run node tests/studio.mjs with Node 22+ for the local API tests.
+Production Pages Functions use the STUDIO binding to the CineVerse-Studio KV namespace. The titles and servers lists are public. OWNER_KEY is a private administrator credential made from two UUIDs joined without spaces. Read or rotate it in Cloudflare KV, keep it out of version control, and paste it only into the production owner form. Run node tests/studio.mjs with Node 22+ for the local API tests.
 
 ## YouTube embeds
 
@@ -38,6 +38,12 @@ Studio accepts one HTTPS YouTube video per movie or episode. Paste a watch, shar
 
 The original full-film, YouTube, Studio and local sources keep their existing playback routes. Additional catalog titles open a server picker. Opening details does not contact a player. The trailer uses the official YouTube embed. Where to watch opens JustWatch.
 
-Cloudflare KV binding STUDIO has a public player-servers key separate from titles and the private owner credential. Store a JSON array of up to four objects. Each contains enabled (boolean), idType ("imdb" or "tmdb"), movie (HTTPS template containing {id}) and tv (HTTPS template containing {id}, {season} and {episode}). Use only trusted providers cleared for the intended audience. The endpoint /api/studio?servers=1 reads this list on each player open. Changes can take time to propagate. Provider frames use origin referrers and are not sandboxed. They can serve ads. Disable broken or unsafe entries in KV.
+Cloudflare KV binding STUDIO has a public servers key separate from titles and the private owner credential. Store a JSON array of provider objects. Each contains enabled (boolean), idType ("imdb" or "tmdb"), movie (HTTPS template containing {id}) and tv (HTTPS template containing {id}, {season} and {episode}). Use only trusted providers cleared for the intended audience. The endpoint /api/servers?id=tt123 reads this list on each player open. Changes can take time to propagate. Provider frames use origin referrers and are not sandboxed. They can serve ads. Disable broken or unsafe entries in KV.
 
 Cinemeta supplies missing TMDB IDs. After 25 seconds with no iframe load event, CineVerse tries the next untried server. A load event alone does not establish playback. If the frame loaded, CineVerse instead offers a manual switch to avoid interrupting a working stream. Run node tests/providers.mjs to check routing.
+
+## Clean URLs and search
+
+Use /movie/{id}, /tv/{id} and /tv/{id}/{season}/{episode}. Pages middleware renders title metadata in initial HTML. The catalog and public-domain collections feed scripts/sitemap.mjs on npm run build. Commit generated files because Pages publishes the repository root. Run node tests/pages.mjs for metadata and sitemap checks. Test Functions with a Pages-compatible runtime. A plain static file server cannot run the API.
+
+Use the URL prefix property for the production hostname. Only paste the HTML verification tag generated for that property into the homepage head. Submit /sitemap.xml after verification. Before a domain migration, verify the target and update the origin in src/routes.js, functions/_middleware.js and index.html, then rebuild and test redirects.

@@ -5,7 +5,7 @@ export const hasCatalogId = (m) =>
   ["movie", "series"].includes(m.type) &&
   !m.genre?.includes("Adult");
 
-export function Hybrid({ movie, selection, back, trailer, guide }) {
+export function Hybrid({ movie, selection, back, trailer, guide, onEpisode }) {
   const tv = movie.type === "series";
   const [episode, setEpisode] = useState(
     selection === "trailer" ? null : selection,
@@ -21,32 +21,33 @@ export function Hybrid({ movie, selection, back, trailer, guide }) {
   );
   useEffect(() => {
     const ac = new AbortController();
+    if (tv && !episode) return;
     const timeout = setTimeout(() => ac.abort(), 12000);
-    fetch("/api/studio?servers=1", { cache: "no-store", signal: ac.signal })
+    const params = new URLSearchParams({ id: movie.id });
+    if (tmdb) params.set("tmdb", String(tmdb));
+    if (tv) {
+      params.set("season", String(episode.season));
+      params.set("ep", String(episode.episode));
+    }
+    fetch("/api/servers?" + params, { cache: "no-store", signal: ac.signal })
       .then((r) => r.json())
-      .then((j) => setServers(j.servers || []))
-      .catch(() => setServers([]));
-    if (!tmdb)
-      fetch(
-        "https://v3-cinemeta.strem.io/meta/" +
-          movie.type +
-          "/" +
-          movie.id +
-          ".json",
-        { signal: ac.signal },
-      )
-        .then((r) => r.json())
-        .then(({ meta }) => {
-          if (meta?.id === movie.id || meta?.imdb_id === movie.id)
-            setTmdb(meta.moviedb_id || meta.tmdb_id);
-        })
-        .catch(() => {})
-        .finally(() => setMetadata(true));
+      .then((j) => {
+        if (!ac.signal.aborted) {
+          setServers(j.servers || []);
+          setTmdb(j.tmdb);
+          setMetadata(true);
+        }
+      })
+      .catch(() => {
+        if (!ac.signal.aborted || !cancelled) setServers([]);
+      });
+    let cancelled = false;
     return () => {
+      cancelled = true;
       clearTimeout(timeout);
       ac.abort();
     };
-  }, [movie.id, retry]);
+  }, [movie.id, retry, episode?.season, episode?.episode]);
   const urls = (servers || []).map((p) => sourceUrl(p, movie, tmdb, episode));
   const url =
     active === -1 && trailer
@@ -87,6 +88,7 @@ export function Hybrid({ movie, selection, back, trailer, guide }) {
   function go(e) {
     if (!e) return;
     localStorage["season:" + movie.id] = String(e.season);
+    onEpisode(e);
     setEpisode(e);
     setHint("");
     attempted.current.clear();
@@ -220,6 +222,13 @@ export function Hybrid({ movie, selection, back, trailer, guide }) {
         />
       )}
       {hint && <p role="status">{hint}</p>}
+      {active !== null && active >= 0 && url && (hint || next < 0) && (
+        <div className="controls">
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            Open in new tab ↗
+          </a>
+        </div>
+      )}
     </div>
   );
 }

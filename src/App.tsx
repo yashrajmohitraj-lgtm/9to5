@@ -1,3 +1,4 @@
+import { sections, pathFor, readPath, pageMeta } from "./routes";
 import { Hybrid, hasCatalogId } from "./Hybrid";
 import { embedded, hindiFilms } from "./youtube";
 import { Studio, loadStudio, additions } from "./studio";
@@ -39,14 +40,23 @@ import { features as classics } from "./features";
 import streams from "./streams.json";
 import { AwardBadge } from "./components/MovieBadges";
 import data from "../catalog.json";
+const boot = JSON.parse(
+  document.getElementById("cv-title")?.textContent || "null",
+);
+function legacy() {
+  const name = location.hash.slice(1);
+  if (sections.includes(name))
+    history.replaceState(null, "", name === "free" ? "/movies" : "/" + name);
+}
+legacy();
 const brand = (
-  <a className="brand" href="#">
+  <a className="brand" href="/">
     <img width="38" src="logo.svg?v=2" />
     Cine<i>Verse</i>
   </a>
 );
 const open = (
-  <a className="btn" href="#home">
+  <a className="btn" href="/home">
     Open CineVerse <ArrowRight />
   </a>
 );
@@ -188,7 +198,7 @@ const playLabel = (m) => {
 };
 const time = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-function Episodes({ id, jump, openServers }) {
+function Episodes({ id, jump, openServers, initial }) {
   const [episodes, set] = state(null),
     [season, choose] = state(0);
   useEffect(() => {
@@ -202,7 +212,13 @@ function Episodes({ id, jump, openServers }) {
           .filter((v) => v.season > 0 && v.episode > 0)
           .sort((a, b) => a.season - b.season || a.episode - b.episode);
         set(a);
-        choose(Number(localStorage["season:" + id]) || a[0]?.season);
+        const selected =
+          initial?.season || Number(localStorage["season:" + id]);
+        choose(a.some((v) => v.season === selected) ? selected : a[0]?.season);
+        const target = a.find(
+          (v) => v.season === initial?.season && v.episode === initial?.episode,
+        );
+        if (target && openServers && !ac.signal.aborted) openServers(target, a);
       })
       .catch(() => set([]));
     return () => ac.abort();
@@ -241,12 +257,16 @@ function Episodes({ id, jump, openServers }) {
                   e.season === season &&
                   e.episode === v.episode,
               ) && (
-                <button
+                <a
+                  href={"/tv/" + id + "/" + season + "/" + v.episode}
                   className="btn"
-                  onClick={() => openServers(v, episodes)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openServers(v, episodes);
+                  }}
                 >
                   Play episode {v.episode}
-                </button>
+                </a>
               )}
             {licensed
               .filter(
@@ -597,11 +617,12 @@ export default function App() {
   const [genre, pick] = state(""),
     [only, limit] = state(false);
   const route = () =>
-    !location.hash && location.pathname === "/admin"
-      ? "studio"
-      : location.hash.startsWith("#title/")
-        ? "home"
-        : location.hash.slice(1);
+    readPath(location.pathname) || location.hash.startsWith("#title/")
+      ? "home"
+      : location.pathname
+          .slice(1)
+          .replace(/\/$/, "")
+          .replace(/^admin$/, "studio");
   const [sort, order] = state("Featured"),
     [year, changeYear] = state(""),
     [expanded, more] = state("");
@@ -618,37 +639,59 @@ export default function App() {
       }
     });
   const [external, selectExternal] = state(null);
+  function visit(m, playing = false, picker = false) {
+    const path = pathFor(m);
+    if (location.pathname !== path) {
+      if (readPath(location.pathname))
+        history.replaceState(history.state, "", path);
+      else
+        history.pushState(
+          { from: location.pathname + location.search },
+          "",
+          path,
+        );
+    }
+    selectExternal(picker ? { selection: null, guide: [] } : null);
+    show(m);
+    start(playing);
+  }
+  function episodePath(ep) {
+    if (!item || item.type !== "series") return;
+    history.replaceState(history.state, "", pathFor(item, ep));
+    pageMeta(item, ep);
+  }
   function openServers(selection, guide = []) {
+    if (selection?.episode) episodePath(selection);
     selectExternal({ selection, guide });
     start(true);
     document.querySelector(".shade article")?.scrollTo(0, 0);
   }
   function jump(m) {
-    if (location.hash.startsWith("#title/"))
-      history.replaceState(null, "", "#title/" + m.id);
-    show(m);
-    start(true);
+    visit(m, true);
   }
   function close() {
-    if (location.hash.startsWith("#title/"))
-      history.replaceState(null, "", "#home");
+    if (readPath(location.pathname)) {
+      if (history.state?.from) {
+        history.back();
+        return;
+      }
+      history.replaceState(null, "", "/home");
+      go("home");
+    }
     show(null);
     start(false);
+    selectExternal(null);
   }
   useEffect(() => {
     const change = () => {
+      legacy();
       show(null);
       start(false);
-      order("Featured");
-      changeYear("");
-      more("");
-      go(route());
-      query("");
-      pick("");
-      limit(false);
-      scrollTo(0, 0);
+      selectExternal(null);
+      if (!readPath(location.pathname)) go(route());
     };
-    window.onhashchange = change;
+    window.addEventListener("popstate", change);
+    window.addEventListener("hashchange", change);
     window.onkeydown = (e) => {
       if (e.key === "Escape" && !document.fullscreenElement) {
         const exit = document.querySelector(".wide .cinemaBar button");
@@ -674,6 +717,11 @@ export default function App() {
         if (a.every((x) => x.length > 10)) update(a.flat());
       })
       .catch(() => {});
+    return () => {
+      window.removeEventListener("popstate", change);
+      window.removeEventListener("hashchange", change);
+      window.onkeydown = null;
+    };
   }, []);
   const resume = free
     .filter((m) => Number(localStorage["resume:" + m.id]) > 4)
@@ -711,20 +759,46 @@ export default function App() {
     if (item?.id) {
       remember("cv5:recent", item.id);
       if (q.trim()) remember("cv5:search", q.trim());
-      document.title = item.name + " · CineVerse";
-    } else document.title = "CineVerse · Movies & TV";
-  }, [item]);
+      const ep = readPath(location.pathname);
+      pageMeta(
+        item,
+        ep?.episode && item.type === "series" ? boot?.ep || ep : null,
+      );
+    } else if (!item && !readPath(location.pathname)) pageMeta(null);
+  }, [item, page]);
   useEffect(() => {
     function linked() {
-      if (location.hash.startsWith("#title/")) {
-        const id = location.hash.slice(7);
-        const m = all.find((x) => x.id === id);
-        if (m) show(m);
-      }
+      const old = location.hash.startsWith("#title/")
+        ? location.hash.slice(7)
+        : "";
+      const path = location.pathname.replace(/\/$/, "");
+      const route = readPath(path);
+      if (!old && !route) return;
+      const m =
+        (old
+          ? all.find((t) => t.id === old)
+          : all.find(
+              (t) =>
+                pathFor(t) === path ||
+                (route?.type === "series" &&
+                  t.type === "series" &&
+                  t.id === route.id),
+            )) || (!old ? boot?.m : null);
+      if (!m) return;
+      if (old) history.replaceState(null, "", pathFor(m));
+      show((previous) =>
+        previous?.id === m.id && !(canWatch(m) && !canWatch(previous))
+          ? previous
+          : m,
+      );
     }
     linked();
     window.addEventListener("hashchange", linked);
-    return () => window.removeEventListener("hashchange", linked);
+    window.addEventListener("popstate", linked);
+    return () => {
+      window.removeEventListener("hashchange", linked);
+      window.removeEventListener("popstate", linked);
+    };
   }, [feed, studioLoaded]);
   function mark(m) {
     let next = saved.includes(m.id)
@@ -850,7 +924,14 @@ export default function App() {
               data-youtube={embedded(m) ? "yes" : undefined}
               key={m.id}
             >
-              <button onClick={() => (embedded(m) ? jump(m) : show(m))}>
+              <a
+                href={pathFor(m)}
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  visit(m, !!embedded(m));
+                }}
+              >
                 <img
                   loading="lazy"
                   alt=""
@@ -858,7 +939,7 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     if (!e.currentTarget.src.includes("logo.svg"))
-                      e.currentTarget.src = "logo.svg?v=11";
+                      e.currentTarget.src = "logo.svg?v=12";
                   }}
                 />
                 <strong>
@@ -893,7 +974,18 @@ export default function App() {
                   <Star size={14} fill="currentColor" />
                   {m.imdbRating || "Free"}
                 </label>
-              </button>
+              </a>
+              {!canWatch(m) && hasCatalogId(m) && (
+                <button
+                  className="available"
+                  onClick={() =>
+                    visit(m, m.type === "movie", m.type === "movie")
+                  }
+                >
+                  <Play size={14} />
+                  {m.type === "series" ? "Episodes" : "Play"}
+                </button>
+              )}
               {canWatch(m) && (
                 <button
                   className="available"
@@ -923,7 +1015,7 @@ export default function App() {
   const filmPage = ["free", "movies", "shorts", "discover"].includes(page);
   const nav = (x, Icon, title) => (
     <a
-      href={"#" + x}
+      href={"/" + x}
       aria-label={title}
       className={page === x || (x === "movies" && filmPage) ? "active" : ""}
     >
@@ -936,15 +1028,15 @@ export default function App() {
       <header>
         {brand}
         {!page ? (
-          <a className="go" href="#home">
+          <a className="go" href="/home">
             Open App <ArrowRight />
           </a>
         ) : (
           <>
-            <a aria-label="Find" href="#search">
+            <a aria-label="Find" href="/search">
               <Search />
             </a>
-            <a aria-label="Library" href="#library">
+            <a aria-label="Library" href="/library">
               <Bookmark />
             </a>
             <button aria-label="Settings" onClick={() => show("Settings")}>
@@ -956,7 +1048,7 @@ export default function App() {
       {!page ? (
         <>
           <div className="quick entry">
-            <a href="#free">
+            <a href="/movies">
               <Play size={16} /> Watch full films free
             </a>
           </div>
@@ -979,11 +1071,11 @@ export default function App() {
         <main>
           {page === "home" && (
             <div className="quick">
-              <a href="#free">
+              <a href="/movies">
                 <Play size={15} /> Full movies
               </a>
-              <a href="#studio">+ Studio</a>
-              <a href="#library">
+              <a href="/studio">+ Studio</a>
+              <a href="/library">
                 <Bookmark size={15} /> My library
               </a>
             </div>
@@ -991,7 +1083,7 @@ export default function App() {
           {filmPage && (
             <div className="filmTabs">
               <a
-                href="#movies"
+                href="/movies"
                 aria-current={
                   ["movies", "free"].includes(page) ? "page" : undefined
                 }
@@ -999,13 +1091,13 @@ export default function App() {
                 Full movies
               </a>
               <a
-                href="#shorts"
+                href="/shorts"
                 aria-current={page === "shorts" ? "page" : undefined}
               >
                 Shorts
               </a>
               <a
-                href="#discover"
+                href="/discover"
                 aria-current={page === "discover" ? "page" : undefined}
               >
                 Discover
@@ -1148,7 +1240,7 @@ export default function App() {
           {page && (
             <button
               onClick={() =>
-                show(features[Math.floor(Math.random() * features.length)])
+                visit(features[Math.floor(Math.random() * features.length)])
               }
             >
               <Shuffle size={16} /> Surprise me
@@ -1197,7 +1289,7 @@ export default function App() {
                 )}
                 {item === "Settings" && (
                   <>
-                    <a href="#studio" className="btn">
+                    <a href="/studio" className="btn">
                       CineVerse Studio
                     </a>
                     <Preferences />
@@ -1205,7 +1297,7 @@ export default function App() {
                       Bookmarks and progress are saved on this device. To
                       install, choose Add to Home Screen in your browser.
                     </p>
-                    <a className="btn" href="#library">
+                    <a className="btn" href="/library">
                       My library
                     </a>
                   </>
@@ -1222,7 +1314,11 @@ export default function App() {
                         selection={external.selection}
                         guide={external.guide}
                         trailer={trailerId(item)}
-                        back={() => start(false)}
+                        onEpisode={episodePath}
+                        back={() => {
+                          episodePath(null);
+                          start(false);
+                        }}
                       />
                     ) : (
                       <Player key={id} id={id} m={item} jump={jump} />
@@ -1240,6 +1336,7 @@ export default function App() {
                         id={item.id}
                         jump={jump}
                         openServers={hybrid ? openServers : null}
+                        initial={readPath(location.pathname)}
                       />
                     )}
                     {hybrid &&
@@ -1263,7 +1360,7 @@ export default function App() {
                             ? "Selected episodes available in TV."
                             : "Episodes unavailable here."
                           : "Full movie unavailable here."}{" "}
-                        <a href="#free">
+                        <a href="/movies">
                           <u>Browse free films</u>
                         </a>
                       </p>
