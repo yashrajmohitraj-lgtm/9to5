@@ -7,7 +7,7 @@ from playwright.async_api import async_playwright
 
 
 async def check(page, index):
-    card = page.locator(".grid .card").nth(index)
+    card = page.locator(".grid .card:not([data-youtube])").nth(index)
     title = await card.locator("strong").inner_text()
     await card.locator(".available").tap()
     await page.wait_for_selector("video")
@@ -44,8 +44,8 @@ async def main(url):
                 page.set_default_timeout(55000)
                 await page.goto(url.split("#")[0] + "#movies", wait_until="domcontentloaded")
                 await page.wait_for_selector(".grid .card .available")
-                count = await page.locator(".grid .card").count()
-                assert count == await page.locator(".available").count()
+                count = await page.locator(".grid .card:not([data-youtube])").count()
+                assert count == await page.locator(".grid .card:not([data-youtube]) .available").count()
                 assert not await page.locator(".kind").count()
                 for index in range(start, count, step):
                     await check(page, index)

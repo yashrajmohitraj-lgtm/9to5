@@ -1,3 +1,4 @@
+import { embedded, hindiFilms } from "./youtube";
 import { Studio, loadStudio, additions } from "./studio";
 import { sequence } from "./extra";
 import {
@@ -150,6 +151,7 @@ function Landing() {
 }
 const features = [
   ...classics,
+  ...hindiFilms,
   ...data.filter(
     (m) =>
       m.type === "movie" &&
@@ -255,7 +257,8 @@ function Episodes({ id, jump }) {
 function Player({ m, id, jump }) {
   const sources = React.useMemo(() => (canWatch(m) ? variants(m) : []), [m]);
   const [manifest, setManifest] = state(null);
-  const native = Boolean(sources?.length);
+  const youtube = embedded(m);
+  const native = !youtube && Boolean(sources?.length);
   const [status, setStatus] = state("loading");
   const [attempt, retry] = state(0);
   const [rate, setRate] = state(1);
@@ -410,9 +413,13 @@ function Player({ m, id, jump }) {
         <span>
           {native
             ? "Built-in player"
-            : canWatch(m)
-              ? "Short · YouTube"
-              : "Trailer · YouTube"}
+            : youtube
+              ? m.episode
+                ? "Episode · YouTube"
+                : "Full movie · YouTube"
+              : canWatch(m)
+                ? "Short · YouTube"
+                : "Trailer · YouTube"}
         </span>
         <button onClick={fullscreen}>
           {expanded ? "↙ Exit fullscreen" : "⛶ Fullscreen"}
@@ -546,22 +553,21 @@ function Player({ m, id, jump }) {
         <iframe
           allowFullScreen
           title={m.name}
-          allow="autoplay; fullscreen; picture-in-picture"
-          src={"https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1"}
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+          src={
+            "https://www.youtube-nocookie.com/embed/" +
+            (youtube || id) +
+            "?autoplay=1&playsinline=1&rel=0"
+          }
         />
       )}
-      {(!native || archive) && (
-        <a
-          href={archive || "https://www.youtube.com/watch?v=" + id}
-          target="_blank"
-          rel="noopener"
-        >
+      {native && archive && (
+        <a href={archive} target="_blank" rel="noopener">
           Open on{" "}
-          {archive
-            ? archive.startsWith("https://archive.org/")
-              ? "Internet Archive"
-              : "provider"
-            : "YouTube"}{" "}
+          {archive.startsWith("https://archive.org/")
+            ? "Internet Archive"
+            : "provider"}{" "}
           ↗
         </a>
       )}
@@ -818,8 +824,12 @@ export default function App() {
         )}
         <div className={grid ? "grid" : "row"}>
           {arr.slice(0, grid ? arr.length : 16).map((m) => (
-            <div className="card" key={m.id}>
-              <button onClick={() => show(m)}>
+            <div
+              className="card"
+              data-youtube={embedded(m) ? "yes" : undefined}
+              key={m.id}
+            >
+              <button onClick={() => (embedded(m) ? jump(m) : show(m))}>
                 <img
                   loading="lazy"
                   alt=""
@@ -827,7 +837,7 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     if (!e.currentTarget.src.includes("logo.svg"))
-                      e.currentTarget.src = "logo.svg?v=9";
+                      e.currentTarget.src = "logo.svg?v=10";
                   }}
                 />
                 <strong>
@@ -929,8 +939,8 @@ export default function App() {
             <h2>Questions</h2>
             <details>
               <summary>What can I watch?</summary>Open Movies to play
-              full-length classics. Selected episodes are under TV. Other
-              catalog titles have trailers or details.
+              full-length classics and Hindi movies. Selected episodes are under
+              TV. Other catalog titles have trailers or details.
             </details>
             <details>
               <summary>Where is my list saved?</summary>In this browser. Export
@@ -1060,7 +1070,11 @@ export default function App() {
             <>
               <Spotlight items={features.slice(0, 5)} open={jump} />
               {resume.length > 0 && row("Continue watching", resume)}
-              {row("Full movies", features)}
+              {row("Hindi full movies · YouTube", hindiFilms)}
+              {row(
+                "Full movies",
+                features.filter((m) => !hindiFilms.includes(m)),
+              )}
               {row("Superman · Selected episodes", serial)}
               {recents.length > 0 && row("Recently viewed", recents)}
               {picks.length > 0 && row("For you", picks)}

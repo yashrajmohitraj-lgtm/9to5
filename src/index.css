@@ -873,3 +873,4 @@ small {
 .studio .line{justify-content:space-between;padding:12px 0;border-top:1px solid #bdd5ed}
 .studio .line button{text-align:left}
 .studio [role=alert]{color:#9a3023;background:#fff1e7;border-radius:10px;padding:10px}
+.screen iframe {min-height:200px;display:block}

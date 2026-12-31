@@ -1,3 +1,4 @@
+import { youtubeId } from "../../src/youtube.js";
 const response = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 function secureUrl(value) {
@@ -37,6 +38,14 @@ function clean(item) {
       .slice(0, 32),
     type: s.type === "hls" ? "hls" : "mp4",
   }));
+  if (item.sources.some((s) => s.type === "youtube" || youtubeId(s.src))) {
+    const video = youtubeId(sources[0].src);
+    if (!video || sources.length !== 1) throw Error();
+    sources[0] = {
+      src: "https://www.youtube.com/watch?v=" + video,
+      type: "youtube",
+    };
+  }
   const movie = {
     id,
     name: title,

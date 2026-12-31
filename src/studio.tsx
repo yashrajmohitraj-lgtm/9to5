@@ -1,3 +1,4 @@
+import { youtubeId } from "./youtube";
 import React, { useState } from "react";
 import { Plus, Trash2, Film, MonitorPlay } from "lucide-react";
 
@@ -40,7 +41,7 @@ export async function loadStudio() {
       if (s.file) s.src = URL.createObjectURL(s.file);
   additions.push(...local, ...publicData.titles);
 }
-let sourceId=0;
+let sourceId = 0;
 const blank = () => ({
   row: ++sourceId,
   label: "Standard",
@@ -57,13 +58,18 @@ function validUrl(s) {
   return u.href;
 }
 export function Studio({ jump }) {
-  const [sources, set] = useState(()=>[blank()]),
+  const [sources, set] = useState(() => [blank()]),
     [episode, series] = useState(false),
-    [publish, mode] = useState(()=>sessionStorage.getItem("studioTab")==="owner"),
+    [publish, mode] = useState(
+      () => sessionStorage.getItem("studioTab") === "owner",
+    ),
     [error, msg] = useState(""),
     [busy, lock] = useState(false);
   const key = React.useRef(null);
-  React.useEffect(()=>{if(publish)sessionStorage.setItem("studioTab","owner");else sessionStorage.removeItem("studioTab");},[publish]);
+  React.useEffect(() => {
+    if (publish) sessionStorage.setItem("studioTab", "owner");
+    else sessionStorage.removeItem("studioTab");
+  }, [publish]);
   function change(i, patch) {
     set((old) => old.map((s, n) => (i === n ? { ...s, ...patch } : s)));
   }
@@ -76,7 +82,9 @@ export function Studio({ jump }) {
       },
       body: JSON.stringify({ ...body, version: publicData.version }),
     });
-    const result = await res.json().catch(()=>{throw Error("Studio service unavailable. Try again later.")});
+    const result = await res.json().catch(() => {
+      throw Error("Studio service unavailable. Try again later.");
+    });
     if (!res.ok) throw Error(result.error || "Publishing failed.");
     publicData = result;
   }
@@ -106,6 +114,24 @@ export function Studio({ jump }) {
       const files = sources.map(({ src, file, row, ...s }) => {
         if (!publish && file) return { ...s, file, type: "mp4" };
         if (!src.trim()) throw Error("Choose a video or enter its HTTPS URL.");
+        const video = youtubeId(src);
+        if (video) {
+          if (sources.length !== 1)
+            throw Error(
+              "Use one YouTube video per title. Remove extra sources.",
+            );
+          return {
+            type: "youtube",
+            src: "https://www.youtube.com/watch?v=" + video,
+          };
+        }
+        if (
+          s.type === "youtube" ||
+          /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(
+            new URL(src).hostname,
+          )
+        )
+          throw Error("Paste a YouTube video link, not a channel or playlist.");
         return { ...s, src: validUrl(src) };
       });
       if (
@@ -113,6 +139,7 @@ export function Studio({ jump }) {
           .size !== files.length
       )
         throw Error("Give each source a unique server, audio or quality.");
+      const video = youtubeId(files[0].src);
       const item = {
         name,
         id: (publish ? "pub-" : "local-") + crypto.randomUUID(),
@@ -120,8 +147,10 @@ export function Studio({ jump }) {
         genre: [publish ? "Streaming" : "On this device"],
         poster: form.get("poster")
           ? validUrl(form.get("poster"))
-          : "./logo.svg",
-        runtime: episode ? "Episode" : "Full movie",
+          : video
+            ? "https://i.ytimg.com/vi/" + video + "/hqdefault.jpg"
+            : "./logo.svg",
+        runtime: video ? "YouTube" : episode ? "Episode" : "Full movie",
         year: form.get("year"),
         sources: files,
         ...(episode
@@ -280,7 +309,7 @@ export function Studio({ jump }) {
             ) : (
               <>
                 <label>
-                  MP4 or HLS URL
+                  YouTube, MP4 or HLS URL
                   <input
                     type="url"
                     required
@@ -289,7 +318,11 @@ export function Studio({ jump }) {
                     onChange={(e) =>
                       change(i, {
                         src: e.target.value,
-                        type: /\.m3u8/i.test(e.target.value) ? "hls" : "mp4",
+                        type: youtubeId(e.target.value)
+                          ? "youtube"
+                          : /\.m3u8/i.test(e.target.value)
+                            ? "hls"
+                            : "mp4",
                       })
                     }
                   />
@@ -300,35 +333,45 @@ export function Studio({ jump }) {
                     value={s.type}
                     onChange={(e) => change(i, { type: e.target.value })}
                   >
+                    <option value="youtube">YouTube embed</option>
                     <option value="mp4">Direct video</option>
                     <option value="hls">HLS playlist</option>
                   </select>
                 </label>
               </>
             )}
-            <label>
-              Server
-              <input
-                value={s.server}
-                required
-                maxLength={32}
-                onChange={(e) => change(i, { server: e.target.value })}
-              />
-            </label>
-            <div className="pair">
-              {["label", "audio"].map((k) => (
-                <label key={k}>
-                  {k === "label" ? "Quality" : "Audio"}
+            {s.type === "youtube" && (publish || !s.file) ? (
+              <p>
+                Use a video with embedding enabled. YouTube controls quality,
+                audio and availability.
+              </p>
+            ) : (
+              <>
+                <label>
+                  Server
                   <input
+                    value={s.server}
                     required
                     maxLength={32}
-                    list={k + "Choices"}
-                    value={s[k]}
-                    onChange={(e) => change(i, { [k]: e.target.value })}
+                    onChange={(e) => change(i, { server: e.target.value })}
                   />
                 </label>
-              ))}
-            </div>
+                <div className="pair">
+                  {["label", "audio"].map((k) => (
+                    <label key={k}>
+                      {k === "label" ? "Quality" : "Audio"}
+                      <input
+                        required
+                        maxLength={32}
+                        list={k + "Choices"}
+                        value={s[k]}
+                        onChange={(e) => change(i, { [k]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
             {i > 0 && (
               <button
                 type="button"
@@ -351,7 +394,10 @@ export function Studio({ jump }) {
         </datalist>
         <button
           type="button"
-          disabled={sources.length >= 24}
+          disabled={
+            sources.length >= 24 ||
+            sources.some((s) => s.type === "youtube" && (publish || !s.file))
+          }
           onClick={() =>
             set([
               ...sources,

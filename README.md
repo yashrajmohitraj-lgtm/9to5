@@ -29,3 +29,7 @@ Open /#studio from Home or Settings. The device tab keeps private videos in Inde
 The owner tab publishes authorized HTTPS streams, including alternate MP4 editions and HLS playlists. Set different server, quality or audio names for each synchronized file. Labels describe the provided files and do not transcode or dub them. The public catalog exposes the URLs. Do not add private tokens. Allow time for KV replication before making another edit.
 
 Production Pages Functions use the STUDIO binding to the CineVerse-Studio KV namespace. Only the titles entry is public. OWNER_KEY is a private administrator credential made from two UUIDs joined without spaces. Read or rotate it in Cloudflare KV, keep it out of version control, and paste it only into the production owner form. Run node tests/studio.mjs with Node 22+ for the local API tests.
+
+## YouTube embeds
+
+Studio accepts one HTTPS YouTube video per movie or episode. Paste a watch, share or embed link. Use authorized uploads with embedding enabled. CineVerse strips share parameters, opens the official YouTube privacy-enhanced player inside the site and supplies no separate YouTube exit link. YouTube controls availability, branding, ads, quality and audio. The iframe requires no Data API key. Direct file and HLS sources remain separate.
