@@ -21,3 +21,11 @@ The Auto route uses Archive redirects. Mirror 1 and Mirror 2 use distinct Archiv
 Edit src/streams.json at build time. Put movie sources under movies, keyed by a classic ID or a movie ID from catalog.json. Each value is an array of objects like `{"src":"https://media.example.org/film-hi.mp4","server":"Studio","label":"720p","audio":"Hindi"}`. Use a complete, synchronized edition with its own audio. Use type "hls" for playlists without a .m3u8 extension. A master playlist can declare its own levels and alternate audio tracks. HLS.js loads on demand with an integrity check. Native-only HLS browsers manage track selection in system controls.
 
 Add each playable episode to the episodes array with a unique id, seriesId matching the TV guide, seriesName, positive numeric season and episode, name, type "Episode", year, genre array, poster, runtime and sources array. Only add media cleared for embedding and streaming. HTTPS endpoints must support seeking, and HLS requires CORS for the manifest and segments. Never put credentials, private tokens, or short-lived signed links into the public bundle. Run npm run build and update shell versions after edits.
+
+## CineVerse Studio
+
+Open /#studio from Home or Settings. The device tab keeps private videos in IndexedDB until removed or browser storage is cleared. These files never enter the settings backup. Posters and link-based streams still require network access.
+
+The owner tab publishes authorized HTTPS streams, including alternate MP4 editions and HLS playlists. Set different server, quality or audio names for each synchronized file. Labels describe the provided files and do not transcode or dub them. The public catalog exposes the URLs. Do not add private tokens. Allow time for KV replication before making another edit.
+
+Production Pages Functions use the STUDIO binding to the CineVerse-Studio KV namespace. Only the titles entry is public. OWNER_KEY is a private administrator credential made from two UUIDs joined without spaces. Read or rotate it in Cloudflare KV, keep it out of version control, and paste it only into the production owner form. Run node tests/studio.mjs with Node 22+ for the local API tests.

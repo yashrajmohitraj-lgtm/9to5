@@ -218,7 +218,7 @@ export function Actions({ item }) {
       >
         {done ? "✓ Watched" : "Mark watched"}
       </button>
-      <button
+      {!item.id?.startsWith("local-") && <button
         onClick={async () => {
           const url =
             location.origin +
@@ -238,7 +238,7 @@ export function Actions({ item }) {
         }}
       >
         {msg}
-      </button>
+      </button>}
       {/^tt\d+$/.test(item.id) && (
         <a
           href={

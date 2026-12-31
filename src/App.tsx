@@ -1,3 +1,4 @@
+import { Studio, loadStudio, additions } from "./studio";
 import { sequence } from "./extra";
 import {
   variants,
@@ -158,6 +159,17 @@ const features = [
 ];
 const free = [...features, ...shorts, ...serial, ...licensed];
 const playable = new Set(free);
+const studioReady = loadStudio()
+  .then(() => {
+    for (const t of additions) {
+      playable.add(t);
+      free.push(t);
+      if (t.episode) licensed.push(t);
+      else features.push(t);
+    }
+    licensed.sort((a, b) => a.season - b.season || a.episode - b.episode);
+  })
+  .catch(() => {});
 const canWatch = (m) => playable.has(m);
 const isMovie = (m) => features.includes(m);
 const trailerId = (m) =>
@@ -409,7 +421,7 @@ function Player({ m, id, jump }) {
       {native ? (
         <>
           <SourceMenu files={sources} index={source} change={switchTo} />
-          <PlaylistMenu key={"hls-"+attempt} manifest={manifest} />
+          <PlaylistMenu key={"hls-" + attempt} manifest={manifest} />
           <video
             ref={ref}
             poster={m.poster}
@@ -557,10 +569,18 @@ function Player({ m, id, jump }) {
   );
 }
 export default function App() {
+  const [studioLoaded, refresh] = state(false);
+  useEffect(() => {
+    studioReady.then(() => refresh(true));
+  }, []);
   const [genre, pick] = state(""),
     [only, limit] = state(false);
   const route = () =>
-    location.hash.startsWith("#title/") ? "home" : location.hash.slice(1);
+    !location.hash && location.pathname === "/admin"
+      ? "studio"
+      : location.hash.startsWith("#title/")
+        ? "home"
+        : location.hash.slice(1);
   const [sort, order] = state("Featured"),
     [year, changeYear] = state(""),
     [expanded, more] = state("");
@@ -678,7 +698,7 @@ export default function App() {
     linked();
     window.addEventListener("hashchange", linked);
     return () => window.removeEventListener("hashchange", linked);
-  }, [feed]);
+  }, [feed, studioLoaded]);
   function mark(m) {
     let next = saved.includes(m.id)
       ? saved.filter((x) => x !== m.id)
@@ -807,7 +827,7 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     if (!e.currentTarget.src.includes("logo.svg"))
-                      e.currentTarget.src = "logo.svg?v=8";
+                      e.currentTarget.src = "logo.svg?v=9";
                   }}
                 />
                 <strong>
@@ -925,6 +945,7 @@ export default function App() {
               <a href="#free">
                 <Play size={15} /> Full movies
               </a>
+              <a href="#studio">+ Studio</a>
               <a href="#library">
                 <Bookmark size={15} /> My library
               </a>
@@ -954,7 +975,13 @@ export default function App() {
               </a>
             </div>
           )}
-          {page === "free" || page === "movies" ? (
+          {page === "studio" ? (
+            studioLoaded ? (
+              <Studio jump={jump} />
+            ) : (
+              <p>Loading Studio…</p>
+            )
+          ) : page === "free" || page === "movies" ? (
             row("Full movies", features, true)
           ) : page === "shorts" ? (
             row("Short films", shorts, true)
@@ -980,7 +1007,15 @@ export default function App() {
               {row(
                 "Search",
                 all.filter((m) =>
-                  [m.name, m.genre, m.cast, m.director, m.country, m.year]
+                  [
+                    m.name,
+                    m.seriesName,
+                    m.genre,
+                    m.cast,
+                    m.director,
+                    m.country,
+                    m.year,
+                  ]
                     .join(" ")
                     .toLowerCase()
                     .includes(q.trim().toLowerCase()),
@@ -989,11 +1024,19 @@ export default function App() {
               )}
             </>
           ) : page === "library" ? (
-            row(
-              "My library",
-              all.filter((m) => saved.includes(m.id)),
-              true,
-            )
+            <>
+              {additions.some((m) => m.id.startsWith("local-")) &&
+                row(
+                  "On this device",
+                  additions.filter((m) => m.id.startsWith("local-")),
+                  true,
+                )}
+              {row(
+                "My library",
+                all.filter((m) => saved.includes(m.id)),
+                true,
+              )}
+            </>
           ) : page === "tv" ? (
             <>
               {row("Superman · Selected episodes", serial)}
@@ -1113,6 +1156,9 @@ export default function App() {
                 )}
                 {item === "Settings" && (
                   <>
+                    <a href="#studio" className="btn">
+                      CineVerse Studio
+                    </a>
                     <Preferences />
                     <p>
                       Bookmarks and progress are saved on this device. To

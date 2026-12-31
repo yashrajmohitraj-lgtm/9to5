@@ -21,7 +21,11 @@ export function variants(m) {
       )
     : [];
   return [...files, ...copies, ...(streams.movies[m.id] || [])]
-    .filter((f) => /^https:\/\//.test(f.src))
+    .filter(
+      (f) =>
+        /^https:\/\//.test(f.src) ||
+        (f.file instanceof Blob && f.src.startsWith("blob:")),
+    )
     .map((f) => ({
       ...f,
       audio: f.audio || "Original",
