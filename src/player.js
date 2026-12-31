@@ -150,75 +150,23 @@ export function player(box, m, ep, signal, next, preview = false) {
       ? trailer(m)
       : embedded(m) || (m.type === "Short" && !files.length ? m.id : null);
   const failed = new Set();
-  function frame(src, fallback) {
-    clearTimeout(timer);
-    const iframe = el("iframe", {
-      title: m.name,
-      allow: "autoplay; fullscreen; encrypted-media; picture-in-picture",
-      allowfullscreen: true,
-      referrerpolicy: "origin",
-      src,
-    });
-    area.replaceChildren(iframe);
-    if (fallback) {
-      timer = setTimeout(fallback, 25000);
-      iframe.onload = () => {
-        if (area.contains(iframe)) clearTimeout(timer);
-      };
-      iframe.onerror = () => {
-        if (area.contains(iframe)) fallback();
-      };
-    }
-  }
-  if (yt)
-    return frame(
-      "https://www.youtube-nocookie.com/embed/" +
-        yt +
-        "?autoplay=1&playsinline=1&rel=0",
+  if (yt) {
+    area.replaceChildren(
+      el("iframe", {
+        title: m.name,
+        allow: "autoplay; fullscreen; encrypted-media; picture-in-picture",
+        allowfullscreen: true,
+        referrerpolicy: "origin",
+        src:
+          "https://www.youtube-nocookie.com/embed/" +
+          yt +
+          "?autoplay=1&playsinline=1&rel=0",
+      }),
     );
+    return;
+  }
   if (!files.length) {
-    const q = new URLSearchParams({ id: m.id, type: ep ? "tv" : "movie" });
-    if (ep) {
-      q.set("season", ep.season);
-      q.set("episode", ep.episode);
-    }
-    status.textContent = "Loading server options…";
-    const key = "cv5:server." + m.id;
-    json("/api/servers?" + q)
-      .then(({ servers }) => {
-        if (signal.aborted) return;
-        const available = servers
-          .map((s, i) => ({ ...s, i }))
-          .filter((s) => s.enabled !== false && /^https:\/\//.test(s.url));
-        if (!available.length) throw Error();
-        status.textContent = "";
-        function choose(s) {
-          failed.add(s.i);
-          localStorage[key] = s.i;
-          frame(s.url, () => {
-            const other = available.find((v) => !failed.has(v.i));
-            status.textContent = other
-              ? "Server timed out. Trying another server."
-              : "Try another source or the trailer.";
-            if (other) choose(other);
-          });
-        }
-        for (const s of available)
-          tools.append(
-            button(s.name, () => {
-              failed.clear();
-              choose(s);
-            }),
-          );
-        choose(
-          available.find((s) => s.i === +localStorage[key]) || available[0],
-        );
-      })
-      .catch(
-        () =>
-          (status.textContent =
-            "No server available. Try the trailer or check availability below."),
-      );
+    status.textContent = "No direct video available.";
     return;
   }
   let position = Number(localStorage["resume:" + m.id]) || 0,

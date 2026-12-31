@@ -42,10 +42,16 @@ The STUDIO binding reads the public `servers` array. GET `/api/servers?id=tt0111
 
 To manage the list, read `GET /api/studio?servers=1`. Use a private administrator client to POST JSON to `/api/studio` with Bearer authorization. Never put credentials in the public files. Add an entry with `{"server":{"id":"example","name":"Example","kind":"embed","movie":"https://player.example/movie/{imdb}","tv":null,"enabled":false}}`. Update a matching ID with a partial object such as `{"server":{"id":"example","enabled":false}}`. Changes take effect after cache expiry and KV propagation.
 
-After 25 seconds with no iframe load event, CineVerse tries the next untried server. A load event alone does not establish playback. If the frame loaded, CineVerse instead offers a manual switch to avoid interrupting a working stream. Run node tests/providers.mjs to check routing.
+After 20 seconds with no iframe load event, CineVerse tries the next untried server. A load event alone does not establish playback. If the frame loaded, CineVerse instead offers a manual switch to avoid interrupting a working stream. Run node tests/providers.mjs to check routing.
 
 ## Clean URLs and search
 
 Use /movie/{id}, /tv/{id} and /tv/{id}/{season}/{episode}. Pages middleware renders title metadata in initial HTML. The Pages middleware generates /sitemap.xml from published titles, bundled collections and paginated Cinemeta feeds with a 5,000 URL ceiling and one-hour edge cache. The static sitemap is a local fallback generated with `node scripts/sitemap.mjs`. Commit generated files because Pages publishes the repository root. Run node tests/pages.mjs for metadata and sitemap checks. Test Functions with a Pages-compatible runtime. A plain static file server cannot run the API.
 
 Use the URL prefix property for the production hostname. Only paste the HTML verification tag generated for that property into the homepage head. Submit /sitemap.xml after verification. Before a domain migration, verify the target and update the origin in src/routes.js, functions/_middleware.js and index.html, then rebuild and test redirects.
+
+### Embedded playback
+
+The server bar uses the registry on each title or episode. Use Server slow if a loaded player is stuck. After all servers fail, direct links, JustWatch and available trailers remain accessible. The site cannot read arbitrary cross-origin playback times. The estimate counts visible time after the frame loads. Use Save time to pin a manual bookmark in minutes and seconds. On resume, seek manually if the provider lacks a supported timestamp parameter. Bookmarks include the provider and, for TV, season and episode. Native Archive playback keeps its separate 25-second stall handling.
+
+Run Python Playwright with `python tests/watch.py` against a local static server at port 8080 to exercise the timeout and recovery flow using simulated sources.

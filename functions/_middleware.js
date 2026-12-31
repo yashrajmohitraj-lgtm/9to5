@@ -103,6 +103,9 @@ export async function onRequest(ctx) {
           year: meta.year,
           trailers: meta.trailers,
           runtime: meta.runtime,
+          cast: meta.cast,
+          imdbRating: meta.imdbRating,
+          awards: meta.awards,
           moviedb_id: meta.moviedb_id,
         };
       } catch {

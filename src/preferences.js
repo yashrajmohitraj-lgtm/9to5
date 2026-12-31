@@ -1,6 +1,6 @@
 import { el, button, menu, link } from "./dom.js";
 const owned = (k) =>
-  /^(cineverse|cv5:[\w.-]+|(?:resume|quality|seen|done|season):[\w.-]+)$/.test(
+  /^(cineverse|cv5:[\w.-]+|resume:[\w.-]+:[\w-]+(?::\d+:\d+)?|(?:resume|quality|seen|done|season):[\w.-]+)$/.test(
     k,
   );
 function backup() {

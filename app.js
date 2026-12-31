@@ -1,3 +1,4 @@
+import { watchServers } from "./src/watch.js";
 import { router } from "./src/navigation.js";
 import { el, link, button, menu, stored, remember, json } from "./src/dom.js";
 import { icon } from "./src/icons.js";
@@ -42,7 +43,7 @@ document.addEventListener(
   true,
 );
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("/sw.js?v=13").catch(() => {});
+  navigator.serviceWorker.register("/sw.js?v=14").catch(() => {});
 const studioReady = loadStudio().catch(() => {});
 const [data, collections] = await Promise.all([
   json("/catalog.json").catch(() => []),
@@ -614,9 +615,11 @@ async function watch(path, route, state, signal) {
       if (group[idx + 1])
         controls.append(button("Next", () => jump(group[idx + 1])));
     }
-    let playing;
+    let playing, remote;
+    const bar = el("div");
     function start(preview = false) {
       playing?.abort();
+      if (!preview) remote?.stop();
       playing = new AbortController();
       player(
         screen,
@@ -630,8 +633,21 @@ async function watch(path, route, state, signal) {
     }
     signal.addEventListener("abort", () => playing?.abort(), { once: true });
     const canPlay = full(m) || (imdb && (!tv || ep));
-    if (canPlay) actions.append(button("▶ Play", () => start(), "btn"));
-    if (trailer(m)) actions.append(button("Trailer", () => start(true), "btn"));
+    if (imdb && (!tv || ep))
+      remote = watchServers({
+        m,
+        id: route.id,
+        ep,
+        bar,
+        screen,
+        signal,
+        stopNative: () => playing?.abort(),
+        playTrailer: trailer(m) ? () => start(true) : null,
+      });
+    const play = () => (full(m) || !remote ? start() : remote.play());
+    if (canPlay) actions.append(button("▶ Play", play, "btn"));
+    if (!remote && trailer(m))
+      actions.append(button("Trailer", () => start(true), "btn"));
     const done = "done:" + m.id;
     const toggle = button(
       localStorage[done] ? "Watched ✓" : "Mark watched",
@@ -662,6 +678,7 @@ async function watch(path, route, state, signal) {
     article.replaceChildren(
       el("div", { class: "line" }, bookmark(m), dismiss),
       controls,
+      bar,
       screen,
       el("img", {
         class: "cover",
@@ -689,7 +706,7 @@ async function watch(path, route, state, signal) {
           { target: "_blank", rel: "noopener" },
         ),
     );
-    if ((state.play || embedded(m)) && canPlay) start();
+    if ((state.play || embedded(m)) && canPlay) play();
     if (tv) {
       for (const item of all.filter((item) => item.seriesId === m.id))
         actions.append(
