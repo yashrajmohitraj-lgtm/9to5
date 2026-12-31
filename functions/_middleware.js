@@ -1,5 +1,5 @@
 import { listings } from "../src/listings.js";
-import { readPath, seo } from "../src/routes.js";
+import { sections, readPath, seo } from "../src/routes.js";
 const esc = (v) =>
   String(v)
     .replaceAll("&", "&amp;")
@@ -9,10 +9,29 @@ const esc = (v) =>
 const json = (v) => JSON.stringify(v).replaceAll("<", "\\u003c");
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
-  if (url.pathname.startsWith("/api/")) return ctx.next();
+  if (
+    !["GET", "HEAD"].includes(ctx.request.method) ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/" ||
+    /\.[^/]+$/.test(url.pathname)
+  )
+    return ctx.next();
+  const clean = url.pathname.replace(/\/+$/, "");
+  const alias = new Map([
+    ["/home", "/"],
+    ["/free", "/movies"],
+    ["/library", "/list"],
+    ["/admin", "/studio"],
+  ]);
+  if (alias.has(clean)) {
+    url.pathname = alias.get(clean);
+    return Response.redirect(url.href, clean === "/admin" ? 302 : 301);
+  }
+  const shell = () => ctx.env.ASSETS.fetch(new URL("/", url).href);
   if (!/^\/(movie|tv)\//.test(url.pathname)) {
-    const name = url.pathname.slice(1);
-    const template = await ctx.env.ASSETS.fetch(new URL("/", url).href);
+    const name = clean.slice(1);
+    if (!sections.includes(name)) return shell();
+    const template = await shell();
     const html = (await template.text())
       .replace(
         /<title>.*?<\/title>/,
@@ -30,7 +49,7 @@ export async function onRequest(ctx) {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   }
-  const missing = () => new Response("Title unavailable", { status: 404 });
+  const missing = shell;
   const route = readPath(url.pathname);
   if (!route) return missing();
   const { id, type, season, episode } = route;
@@ -38,7 +57,7 @@ export async function onRequest(ctx) {
   let m = listings.get(path),
     ep;
   if (/^local-[a-f0-9-]{36}$/.test(id)) {
-    const template = await ctx.env.ASSETS.fetch(new URL("/", url).href);
+    const template = await shell();
     return new Response(template.body, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
@@ -81,16 +100,13 @@ export async function onRequest(ctx) {
           moviedb_id: meta.moviedb_id,
         };
       } catch {
-        return new Response("Metadata temporarily unavailable", {
-          status: 503,
-          headers: { "Retry-After": "60" },
-        });
+        return shell();
       }
     }
   }
   if (!m) return missing();
   const fields = seo(m, ep);
-  const template = await ctx.env.ASSETS.fetch(new URL("/", url).href);
+  const template = await shell();
   const html = (await template.text())
     .replace(
       /<title>.*?<\/title>/,
