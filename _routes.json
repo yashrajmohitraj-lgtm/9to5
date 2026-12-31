@@ -1,1 +1,1 @@
-{"version": 1, "include": ["/api/studio", "/api/servers", "/movie/*", "/tv/*", "/home", "/movies", "/tv", "/trending", "/discover", "/shorts"], "exclude": []}
+{"version": 1, "include": ["/api/studio", "/api/servers", "/movie/*", "/tv/*", "/home", "/movies", "/tv", "/trending", "/discover", "/shorts", "/studio", "/library", "/search"], "exclude": []}
