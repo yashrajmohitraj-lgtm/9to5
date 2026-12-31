@@ -1,5 +1,5 @@
-import data from "../catalog.json" with { type: "json" };
-import collections from "./collections.json" with { type: "json" };
+import data from "../catalog.json";
+import collections from "./collections.json";
 import { features } from "./features.js";
 import { serial } from "./serial.js";
 import { hindiFilms } from "./youtube.js";

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {onRequest} from "../functions/_middleware.js";
-import {onRequestGet} from "../functions/api/servers.js";
+import {bundled} from "../scripts/modules.mjs";
+const {onRequest}=await bundled("functions/_middleware.js");
+const {onRequestGet}=await bundled("functions/api/servers.js");
 const site="https://cineversehd.pages.dev";
 const html=readFileSync("index.html","utf8");
 const env={ASSETS:{fetch:async()=>new Response(html)},STUDIO:{get:async()=>[{url:"https://example.com/movie/{id}",tv:"https://example.com/tv/{id}/{season}/{ep}"}]}};
