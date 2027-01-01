@@ -36,7 +36,7 @@ export const hindiFilms = [
   year,
   type: "movie",
   genre: [language, genre],
-  poster: "https://i.ytimg.com/vi/" + video + "/hqdefault.jpg",
+  poster: "/posters/" + video + ".jpg",
   runtime: language + " · YouTube",
   description: "Full movie from " + channel + " on YouTube.",
   sources: [

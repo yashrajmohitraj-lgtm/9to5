@@ -1,3 +1,4 @@
+import { hindiFilms } from "../src/youtube.js";
 import { features } from "../src/features.js";
 import { sitemap } from "../src/sitemap.js";
 import { listings } from "../src/listings.js";
@@ -97,6 +98,19 @@ export async function onRequest(ctx) {
         "</main>"
       : initialShell(!clean);
     const html = (await (await shell()).text())
+      .replace("<head>", () =>
+        !clean
+          ? "<head>" +
+            [features[0], ...hindiFilms]
+              .map(
+                (m) =>
+                  '<link rel="preload" as="image" fetchpriority="high" href="' +
+                  esc(m.poster) +
+                  '">',
+              )
+              .join("")
+          : "<head>",
+      )
       .replace(
         /<title>.*?<\/title>/,
         () => "<title>" + esc(fields.title) + "</title>",

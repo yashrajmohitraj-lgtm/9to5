@@ -22,7 +22,10 @@ function feature({
     cast,
     type: "Classic",
     runtime: minutes + " min",
-    poster: "https://images.metahub.space/poster/small/" + imdb + "/img",
+    poster:
+      imdb === "tt0032599"
+        ? "/posters/tt0032599.jpg"
+        : "https://images.metahub.space/poster/small/" + imdb + "/img",
     origin: "https://archive.org/details/" + id,
     sources: files.map(([file, label]) => ({
       label,
