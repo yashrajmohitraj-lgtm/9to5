@@ -1,3 +1,4 @@
+import { configured, details } from "../src/tmdb.js";
 import { hindiFilms } from "../src/youtube.js";
 import { features } from "../src/features.js";
 import { sitemap } from "../src/sitemap.js";
@@ -55,6 +56,7 @@ export async function onRequest(ctx) {
   async function render(m, ep, status = 200) {
     const fields = m ? seo(m, ep) : sectionMeta(url, status === 404);
     const head =
+      (configured(ctx.env) ? '<meta name="cv-metadata" content="tmdb">' : "") +
       Object.entries(og(fields))
         .map(([k, v]) => '<meta property="' + k + '" content="' + esc(v) + '">')
         .join("") +
@@ -166,6 +168,11 @@ export async function onRequest(ctx) {
     const catalog = await ctx.env.STUDIO.get("titles", "json");
     m = catalog?.titles?.find((t) => t.id === id);
   }
+  const remote =
+    /^tt\d+$/.test(id) && !m?.sources?.length
+      ? await details(ctx.env, id, type)
+      : null;
+  if (remote && !episode) m = { ...m, ...remote };
   if (!m && /^tt\d{1,12}$/.test(id)) {
     m = listings.get("/" + (type === "movie" ? "movie" : "tv") + "/" + id);
     if (!m || episode) {
@@ -206,5 +213,5 @@ export async function onRequest(ctx) {
     }
   }
   if (!m) return missing();
-  return render(m, ep);
+  return render(remote ? { ...m, ...remote } : m, ep);
 }

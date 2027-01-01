@@ -61,3 +61,11 @@ Run Python Playwright with `python tests/watch.py` against a local static server
 The mobile bottom bar links to Home, Movies, TV, Search and List. Trending remains accessible on Home. Search updates after 220 ms. Press Enter for a shareable search URL or use arrow keys to focus results. Settings can clear the 12-item Continue Watching row without removing saved titles. The Cloudflare Web Analytics beacon uses its public site identifier. No Studio credential is part of analytics.
 
 The Pages middleware serves route-specific HTML and 404 responses. Set BASE_URL in src/routes.js for the canonical origin. Run tests/mobile.py and tests/watch.py against a static server on port 8080 for the mobile interaction checks.
+
+### TMDB metadata
+
+Set the encrypted Production secret `TMDB_READ_TOKEN` on the cineversehd Pages project to a TMDB API Read Access Token. Redeploy after adding the secret. A v3 `TMDB_API_KEY` secret is also supported. Never store credentials in the repository or browser. The account settings are at https://www.themoviedb.org/settings/api.
+
+With credentials, /api/metadata?type=trending returns daily movie and TV entries mapped to IMDb IDs. /api/metadata?type=movie&id=tt0111161 and type=series look up individual titles. A successful response includes source=tmdb. If credentials or upstream results are unavailable, source=cinemeta tells the client to use the existing fallback. Existing playable files, episode guides, sitemap feeds and server registry remain separate. Test with npm test using synthetic data.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. The logo in src/tmdb-logo.svg is the unmodified blue_short.svg from TMDB's official developer documentation.

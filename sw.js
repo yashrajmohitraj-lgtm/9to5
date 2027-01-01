@@ -1,4 +1,4 @@
-const version = "cineverse-shell-v15";
+const version = "cineverse-shell-v16";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
@@ -6,10 +6,10 @@ self.addEventListener("install", (event) =>
       .then((c) =>
         c.addAll([
           "./",
-          "./app.js?v=15",
-          "./app.css?v=15",
-          "./logo.svg?v=15",
-          "./manifest.json?v=15",
+          "./app.js?v=16",
+          "./app.css?v=16",
+          "./logo.svg?v=16",
+          "./manifest.json?v=16",
           ...[
             "catalog.json",
             "src/mirrors.json",

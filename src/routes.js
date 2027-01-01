@@ -75,13 +75,14 @@ export function seo(m, ep) {
     });
   const year = String(m.year || "").match(/^\d{4}/)?.[0];
   if (year) schema.datePublished = year;
-  const rating = Number(m.imdbRating);
+  const rating = Number(m.tmdbRating || m.imdbRating);
+  const votes = m.tmdbRating ? m.tmdbVotes : m.imdbVotes;
   if (rating > 0 && rating <= 10)
     schema.aggregateRating = {
       "@type": "AggregateRating",
       ratingValue: rating,
       bestRating: 10,
-      ...(Number(m.imdbVotes) > 0 ? { ratingCount: Number(m.imdbVotes) } : {}),
+      ...(Number(votes) > 0 ? { ratingCount: Number(votes) } : {}),
     };
   const clip = m.trailers?.find((t) => /^[\w-]{11}$/.test(t.source))?.source;
   const full = embedded(m) || (m.type === "Short" && !m.sources ? m.id : null);

@@ -30,3 +30,5 @@ footer{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .card>a:focus-visible{display:block;outline:3px solid #247bed;outline-offset:3px;border-radius:16px}
 [aria-busy=true]{opacity:.6}
 @media(max-width:520px){.quick a{padding:8px 9px;font-size:12px}.quick{gap:4px}nav div{flex:1}nav>a{width:15%}}
+.cvBackdrop{display:block;width:100%;aspect-ratio:16/7;object-fit:cover;border-radius:18px;margin:10px 0 18px}
+.screen:not(:empty)+.cvBackdrop{display:none}

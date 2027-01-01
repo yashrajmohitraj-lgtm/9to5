@@ -21,15 +21,19 @@ const info = {
   About:
     "Watch full-length classics and shorts on CineVerse. Explore trailers and TV episode guides in the catalog.",
   "Privacy Policy":
-    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Cloudflare Web Analytics measures page visits and loading performance. Catalog and poster requests go to Cinemeta and MetaHub. Playback can use YouTube, W3C, Internet Archive or a selected third-party server. Embedded providers may set cookies or show advertising. These services receive connection information such as your IP address.",
+    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Cloudflare Web Analytics measures page visits and loading performance. Catalog details and images may come from TMDB, Cinemeta and MetaHub. Playback can use YouTube, W3C, Internet Archive or a selected third-party server. Embedded providers may set cookies or show advertising. These services receive connection information such as your IP address.",
   "Terms of Use":
     "Use this guide for personal discovery. Playback depends on the availability and terms of the original provider.",
   "Content & Copyright":
-    "Catalog data from Cinemeta, posters from MetaHub. Artwork and trailers belong to their rights holders. Short films by Blender Studio. Classic films hosted by Internet Archive. External streams are served by third-party providers. CineVerse does not host these videos. Availability and rights vary by title and region. Contact us about corrections or rights concerns.",
+    "Catalog data and images from Cinemeta, MetaHub and TMDB. Artwork and trailers belong to their rights holders. Short films by Blender Studio. Classic films hosted by Internet Archive. External streams are served by third-party providers. CineVerse does not host these videos. Availability and rights vary by title and region. Contact us about corrections or rights concerns.",
   Contact: "Send feedback through our GitHub project.",
 };
 const root = document.querySelector("#root"),
   boot = JSON.parse(document.querySelector("#cv-title")?.textContent || "null");
+const tmdbEnabled = !!document.querySelector(
+  'meta[name="cv-metadata"][content="tmdb"]',
+);
+let trendingItems = [];
 const api = "https://v3-cinemeta.strem.io/";
 document.documentElement.dataset.theme = localStorage["cv5:theme"] || "light";
 document.addEventListener(
@@ -44,7 +48,7 @@ document.addEventListener(
   true,
 );
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("/sw.js?v=15").catch(() => {});
+  navigator.serviceWorker.register("/sw.js?v=16").catch(() => {});
 const studioReady = loadStudio().catch(() => {});
 const [data, collections] = await Promise.all([
   json("/catalog.json").catch(() => []),
@@ -104,6 +108,25 @@ const footer = el(
           {},
           el("h2", {}, title),
           el("p", {}, copy),
+          title === "About" &&
+            tmdbEnabled &&
+            el(
+              "section",
+              {},
+              link(
+                "https://www.themoviedb.org",
+                el("img", {
+                  src: "/src/tmdb-logo.svg",
+                  width: 122,
+                  alt: "TMDB",
+                }),
+              ),
+              el(
+                "p",
+                {},
+                "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+              ),
+            ),
           title === "Contact" &&
             link(
               "https://github.com/yashrajmohitraj-lgtm/9to5/issues",
@@ -120,7 +143,7 @@ const footer = el(
       routes.go(pathFor(features[Math.floor(Math.random() * features.length)])),
     ),
   ),
-  "© 2026 CineVerse · Catalog by Cinemeta",
+  tmdbEnabled ? "CineVerse · TMDB & Cinemeta" : "CineVerse · Cinemeta",
   button("↑", () => scrollTo(0, 0), "", { "aria-label": "Back to top" }),
 );
 function bookmark(m) {
@@ -145,6 +168,7 @@ function bookmark(m) {
     },
   );
 }
+const rating = (m) => Number(m.tmdbRating || m.imdbRating) || 0;
 function card(m) {
   const direct = full(m),
     tv = m.type === "series",
@@ -174,7 +198,12 @@ function card(m) {
         .join(" · "),
       !direct &&
         el("b", { class: "kind" }, tv ? "Episode guide" : "Server options"),
-      el("label", {}, "★ ", m.imdbRating || "Free"),
+      el(
+        "label",
+        {},
+        "★ ",
+        m.tmdbRating || m.imdbRating || (direct ? "Free" : "—"),
+      ),
     ]),
     button(
       tv && !m.resumePath
@@ -258,7 +287,7 @@ function row(title, items, grid = false) {
           [
             null,
             (a, b) => +year(b) - year(a),
-            (a, b) => (+b.imdbRating || 0) - (+a.imdbRating || 0),
+            (a, b) => rating(b) - rating(a),
             (a, b) => a.name.localeCompare(b.name),
           ][sort.selectedIndex],
         );
@@ -486,13 +515,14 @@ function browse(page) {
     return main.append(
       row(
         "Trending",
-        movies.flatMap((m, i) => [m, tv[i]]).filter(Boolean),
+        trendingItems.length
+          ? trendingItems
+          : movies.flatMap((m, i) => [m, tv[i]]).filter(Boolean),
         true,
       ),
     );
   const recent = stored("cv5:recent").map(byId).filter(Boolean);
-  const top = (items) =>
-    items.slice().sort((a, b) => +b.imdbRating - +a.imdbRating);
+  const top = (items) => items.slice().sort((a, b) => rating(b) - rating(a));
   function add(name, list) {
     if (list.length) main.append(row(name, list));
   }
@@ -531,6 +561,7 @@ function browse(page) {
       c,
       collections.filter((m) => m.collection === c),
     );
+  add("Trending on TMDB", trendingItems);
   add("Popular movies", movies);
   add("Top rated movies", top(movies));
   add("Popular TV shows", tv);
@@ -551,6 +582,21 @@ function browse(page) {
     );
 }
 const metaCache = new Map();
+const detailsCache = new Map();
+async function tmdbDetails(route) {
+  const query = new URLSearchParams({
+    type: route.type,
+    id: route.id,
+  }).toString();
+  if (!detailsCache.has(query))
+    detailsCache.set(
+      query,
+      json("/api/metadata?" + query)
+        .then((r) => r.meta)
+        .catch(() => null),
+    );
+  return detailsCache.get(query);
+}
 function metadata(route) {
   const key = route.type + "/" + route.id;
   if (!metaCache.has(key))
@@ -613,6 +659,11 @@ async function watch(path, route, state, signal) {
     const tv = route.type === "series",
       imdb = /^tt\d+$/.test(route.id);
     if (!m && tv) m = all.find((x) => x.id === route.id && x.type === "series");
+    if (tmdbEnabled && imdb && !m?.sources?.length) {
+      const remote =
+        initial?.m.source === "tmdb" ? initial.m : await tmdbDetails(route);
+      if (remote) m = { ...m, ...remote };
+    }
     if (!m && imdb) m = await metadata(route);
     if (!m) throw Error();
     if (signal.aborted) return;
@@ -728,6 +779,8 @@ async function watch(path, route, state, signal) {
       controls,
       bar,
       screen,
+      m.backdrop &&
+        el("img", { class: "cvBackdrop", alt: "", src: m.backdrop }),
       el("img", {
         class: "cover",
         src: m.poster && m.poster !== "./logo.svg" ? m.poster : "/logo.svg",
@@ -737,7 +790,12 @@ async function watch(path, route, state, signal) {
       el(
         "span",
         {},
-        [m.runtime, m.imdbRating && "★ " + m.imdbRating]
+        [
+          m.runtime,
+          m.tmdbRating
+            ? "★ " + m.tmdbRating + " TMDB"
+            : m.imdbRating && "★ " + m.imdbRating,
+        ]
           .filter(Boolean)
           .join(" · "),
       ),
@@ -875,9 +933,27 @@ studioReady.then(() => {
   )
     browse(location.pathname.slice(1));
 });
-Promise.all(
-  ["movie", "series"].map((t) => json(api + "catalog/" + t + "/top.json")),
-)
+async function catalog() {
+  if (tmdbEnabled) {
+    const result = await json("/api/metadata?type=trending").catch(() => null);
+    if (result?.metas?.length) {
+      trendingItems = result.metas.map((m) => {
+        const existing = all.find((v) => v.id === m.id || v.imdb === m.id);
+        if (existing && full(existing)) return existing;
+        if (existing) return Object.assign(existing, m);
+        all.push(m);
+        return m;
+      });
+      if (location.pathname === "/" || location.pathname === "/trending")
+        browse(location.pathname.slice(1));
+      return [];
+    }
+  }
+  return Promise.all(
+    ["movie", "series"].map((t) => json(api + "catalog/" + t + "/top.json")),
+  );
+}
+catalog()
   .then((results) => {
     for (const m of results.flatMap((x) => x.metas))
       if (
