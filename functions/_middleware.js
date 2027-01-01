@@ -1,3 +1,4 @@
+import { features } from "../src/features.js";
 import { sitemap } from "../src/sitemap.js";
 import { listings } from "../src/listings.js";
 import {
@@ -16,6 +17,15 @@ const esc = (v) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const json = (v) => JSON.stringify(v).replaceAll("<", "\\u003c");
+function initialShell(home) {
+  const skeleton =
+    '<div class="cvSkeleton" role="status" aria-label="Loading CineVerse"></div>';
+  if (!home) return "<main>" + skeleton + "</main>";
+  const film = features[0];
+  return `<header><a class="brand" href="/"><img width="38" src="/logo.svg" alt="">Cine<i>Verse</i></a></header>
+ <main><div class="quick"><a href="/movies">Full movies</a><a href="/trending">Trending</a><a href="/studio">+ Studio</a><a href="/list">My library</a></div>
+ <section class="spot"><div><small>NOW SHOWING · 1 / 5</small><h2>${esc(film.name)}</h2><span>${esc([film.year, film.genre[0], film.runtime].join(" · "))}</span><p>${esc(film.description)}</p><a class="btn" href="${pathFor(film)}">▶ Play movie</a><div class="dots" aria-hidden="true"><button aria-pressed="true" disabled></button></div></div><img fetchpriority="high" src="${esc(film.poster)}" alt=""></section>${skeleton}</main>`;
+}
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
   if (
@@ -85,7 +95,7 @@ export async function onRequest(ctx) {
               .join(" · ")
           : "") +
         "</main>"
-      : "";
+      : initialShell(!clean);
     const html = (await (await shell()).text())
       .replace(
         /<title>.*?<\/title>/,

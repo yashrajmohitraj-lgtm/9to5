@@ -10,6 +10,7 @@ with sync_playwright() as pw:
     host="http://127.0.0.1:8080"
     def route(r):
         u=r.request.url
+        if "static.cloudflareinsights.com" in u:return r.fulfill(body="",content_type="application/javascript")
         if u.startswith(host+"/api/servers"):
             return r.fulfill(json={"servers":[{"id":"test"+str(n),"name":"Server "+str(n),"url":"https://s"+str(n)+".example/embed"} for n in range(1,4)]})
         if u.startswith(host+"/api/studio"):return r.fulfill(json={"titles":[]})

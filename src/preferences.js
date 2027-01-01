@@ -1,3 +1,4 @@
+import { clearProgress } from "./progress.js";
 import { el, button, menu, link } from "./dom.js";
 const owned = (k) =>
   /^(cineverse|cv5:[\w.-]+|resume:[\w.-]+:[\w-]+(?::\d+:\d+)?|(?:resume|quality|seen|done|season):[\w.-]+)$/.test(
@@ -97,6 +98,12 @@ export function preferences() {
         "Restore backup",
         el("input", { type: "file", accept: ".json", onchange: restore }),
       ),
+      button("Clear Continue Watching", () => {
+        if (confirm("Remove saved playback positions on this device?")) {
+          clearProgress();
+          set("Continue Watching cleared.");
+        }
+      }),
       button("Clear history", clear),
       link("/studio", "Studio", "btn"),
       link("/list", "My library", "btn"),

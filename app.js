@@ -1,3 +1,4 @@
+import { continuing } from "./src/progress.js";
 import { watchServers } from "./src/watch.js";
 import { router } from "./src/navigation.js";
 import { el, link, button, menu, stored, remember, json } from "./src/dom.js";
@@ -20,7 +21,7 @@ const info = {
   About:
     "Watch full-length classics and shorts on CineVerse. Explore trailers and TV episode guides in the catalog.",
   "Privacy Policy":
-    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Catalog and poster requests go to Cinemeta and MetaHub. Playback can use YouTube, W3C, Internet Archive or a selected third-party server. Embedded providers may set cookies or show advertising. These services receive connection information such as your IP address.",
+    "Bookmarks, quality preferences and built-in player progress are stored in your browser. Cloudflare Web Analytics measures page visits and loading performance. Catalog and poster requests go to Cinemeta and MetaHub. Playback can use YouTube, W3C, Internet Archive or a selected third-party server. Embedded providers may set cookies or show advertising. These services receive connection information such as your IP address.",
   "Terms of Use":
     "Use this guide for personal discovery. Playback depends on the availability and terms of the original provider.",
   "Content & Copyright":
@@ -43,7 +44,7 @@ document.addEventListener(
   true,
 );
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("/sw.js?v=14").catch(() => {});
+  navigator.serviceWorker.register("/sw.js?v=15").catch(() => {});
 const studioReady = loadStudio().catch(() => {});
 const [data, collections] = await Promise.all([
   json("/catalog.json").catch(() => []),
@@ -147,13 +148,23 @@ function bookmark(m) {
 function card(m) {
   const direct = full(m),
     tv = m.type === "series",
-    t = +localStorage["resume:" + m.id];
+    t = m.seconds || +localStorage["resume:" + m.id];
+  const open = () => {
+    if (m.server) localStorage["cv5:server." + (m.imdb || m.id)] = m.server;
+    routes.go(m.resumePath || pathFor(m), {
+      play: !!m.resumePath || !tv,
+      resumeServer: m.server,
+    });
+  };
   return el(
     "div",
     { class: "card", "data-youtube": embedded(m) ? "yes" : null },
-    link(pathFor(m), [
+    link(m.resumePath || pathFor(m), [
       el("img", {
         loading: "lazy",
+        decoding: "async",
+        width: 200,
+        height: 300,
         src: m.poster && m.poster !== "./logo.svg" ? m.poster : "/logo.svg",
         alt: "",
       }),
@@ -166,7 +177,7 @@ function card(m) {
       el("label", {}, "★ ", m.imdbRating || "Free"),
     ]),
     button(
-      tv
+      tv && !m.resumePath
         ? "Episodes"
         : t > 4
           ? "▶ Resume " +
@@ -174,7 +185,7 @@ function card(m) {
             ":" +
             String(Math.floor(t % 60)).padStart(2, "0")
           : "▶ Play",
-      () => routes.go(pathFor(m), { play: !tv }),
+      open,
       "available",
     ),
     bookmark(m),
@@ -309,13 +320,14 @@ function spotlight() {
           ),
         ),
       ),
-      el("img", { src: m.poster, alt: "" }),
+      el("img", { src: m.poster, alt: "", fetchpriority: "high" }),
     );
   }
   slide(0);
   return box;
 }
 function search() {
+  let timer;
   const result = el("div"),
     input = el("input", {
       type: "search",
@@ -323,9 +335,24 @@ function search() {
       placeholder: "Search titles, genres or cast",
       "aria-label": "Search",
       value: new URLSearchParams(location.search).get("q") || "",
-      oninput: update,
+      autocomplete: "off",
+      oninput: () => {
+        clearTimeout(timer);
+        result.setAttribute("aria-busy", "true");
+        timer = setTimeout(update, 220);
+      },
+      onkeydown: (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          clearTimeout(timer);
+          update();
+          const links = result.querySelectorAll(".card>a");
+          links[e.key === "ArrowDown" ? 0 : links.length - 1]?.focus();
+        }
+      },
     });
   function update() {
+    result.removeAttribute("aria-busy");
     const term = input.value.trim().toLowerCase();
     result.replaceChildren(
       row(
@@ -363,6 +390,20 @@ function search() {
     ),
     result,
   );
+  result.addEventListener("keydown", (e) => {
+    if (!e.target.matches(".card>a")) return;
+    const links = [...result.querySelectorAll(".card>a")];
+    const i = links.indexOf(e.target);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      input.focus();
+    }
+    if (["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(e.key)) {
+      e.preventDefault();
+      const j = i + (["ArrowDown", "ArrowRight"].includes(e.key) ? 1 : -1);
+      (links[j] || input).focus();
+    }
+  });
   update();
   input.focus({ preventScroll: true });
 }
@@ -382,9 +423,18 @@ function browse(page) {
       "div",
       {},
       n("/search", "Search", "search"),
-      n("/trending", "Trending", "flame"),
+      n("/list", "List", "bookmark"),
     ),
   );
+  if (!data.length && ["", "search", "discover", "tv"].includes(page))
+    main.append(
+      el(
+        "div",
+        { class: "controls", role: "alert" },
+        "Some titles could not load.",
+        button("Retry", () => location.reload()),
+      ),
+    );
   const unique = [...new Map(all.map((m) => [m.id, m])).values()];
   const movies = unique.filter((m) => m.type === "movie" && !full(m)),
     tv = unique.filter((m) => m.type === "series"),
@@ -451,19 +501,13 @@ function browse(page) {
       "div",
       { class: "quick" },
       link("/movies", "Full movies"),
+      link("/trending", "Trending"),
       link("/studio", "+ Studio"),
       link("/list", "My library"),
     ),
     spotlight(),
   );
-  add(
-    "Continue watching",
-    unique
-      .filter((m) => +localStorage["resume:" + m.id] > 4)
-      .sort(
-        (a, b) => localStorage["seen:" + b.id] - localStorage["seen:" + a.id],
-      ),
-  );
+  add("Continue Watching", continuing(unique));
   add("Hindi full movies · YouTube", hindiFilms);
   add(
     "Full movies",
@@ -559,7 +603,10 @@ async function watch(path, route, state, signal) {
     { signal },
   );
   const dismiss = button(icon("x"), close, "", { "aria-label": "Close" });
-  article.append(dismiss, " Loading title…");
+  article.append(
+    dismiss,
+    el("div", { class: "cvSkeleton", role: "status" }, "Loading title…"),
+  );
   try {
     const initial = boot?.m && pathFor(boot.m, boot.ep) === path ? boot : null;
     let m = all.find((x) => pathFor(x) === path) || initial?.m;
@@ -644,7 +691,8 @@ async function watch(path, route, state, signal) {
         stopNative: () => playing?.abort(),
         playTrailer: trailer(m) ? () => start(true) : null,
       });
-    const play = () => (full(m) || !remote ? start() : remote.play());
+    const play = () =>
+      (full(m) && !state.resumeServer) || !remote ? start() : remote.play();
     if (canPlay) actions.append(button("▶ Play", play, "btn"));
     if (!remote && trailer(m))
       actions.append(button("Trailer", () => start(true), "btn"));
@@ -799,7 +847,7 @@ function render(url, state, signal) {
   root.replaceChildren(header, main, footer, nav);
   if (!route || !main.childElementCount) browse(page);
   if (route) {
-    pageMeta(null);
+    if (!boot?.m || pathFor(boot.m, boot.ep) !== path) pageMeta(null);
     watch(path, route, state, signal);
   } else {
     pageMeta(null);

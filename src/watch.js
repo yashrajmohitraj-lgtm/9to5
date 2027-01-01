@@ -98,7 +98,18 @@ export function watchServers({
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ seconds: total, savedAt: Date.now(), manual }),
+          JSON.stringify({
+            seconds: total,
+            savedAt: Date.now(),
+            manual,
+            item: {
+              id,
+              name: m.name,
+              poster: m.poster,
+              type: m.type,
+              year: m.year,
+            },
+          }),
         );
       } catch {}
     current.seconds = total;

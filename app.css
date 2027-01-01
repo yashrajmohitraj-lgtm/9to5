@@ -19,3 +19,14 @@
 .cvGenres a{font-size:14px;border:1px solid #7699c477;border-radius:20px;padding:4px 12px}
 .cvShell{padding:7vh 4vw;max-width:800px}
 .shade article .row .card .save{position:absolute}
+.card img{height:auto;aspect-ratio:2/3;object-fit:cover}
+nav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+footer{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.quick{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.quick a{margin-inline:0}
+.cvSkeleton{margin:28px auto;border-radius:18px;min-height:165px;padding:20px;background:linear-gradient(105deg,#8da7c32b 25%,#96bce759 48%,#8da7c32b 70%);background-size:230% 100%;animation:sweep 1.4s linear infinite}
+@keyframes sweep{to{background-position:-230% 0}}
+@media(prefers-reduced-motion:reduce){.cvSkeleton{animation:none}}
+.card>a:focus-visible{display:block;outline:3px solid #247bed;outline-offset:3px;border-radius:16px}
+[aria-busy=true]{opacity:.6}
+@media(max-width:520px){.quick a{padding:8px 9px;font-size:12px}.quick{gap:4px}nav div{flex:1}nav>a{width:15%}}

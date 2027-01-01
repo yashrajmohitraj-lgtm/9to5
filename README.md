@@ -55,3 +55,9 @@ Use the URL prefix property for the production hostname. Only paste the HTML ver
 The server bar uses the registry on each title or episode. Use Server slow if a loaded player is stuck. After all servers fail, direct links, JustWatch and available trailers remain accessible. The site cannot read arbitrary cross-origin playback times. The estimate counts visible time after the frame loads. Use Save time to pin a manual bookmark in minutes and seconds. On resume, seek manually if the provider lacks a supported timestamp parameter. Bookmarks include the provider and, for TV, season and episode. Native Archive playback keeps its separate 25-second stall handling.
 
 Run Python Playwright with `python tests/watch.py` against a local static server at port 8080 to exercise the timeout and recovery flow using simulated sources.
+
+### Search and watch history
+
+The mobile bottom bar links to Home, Movies, TV, Search and List. Trending remains accessible on Home. Search updates after 220 ms. Press Enter for a shareable search URL or use arrow keys to focus results. Settings can clear the 12-item Continue Watching row without removing saved titles. The Cloudflare Web Analytics beacon uses its public site identifier. No Studio credential is part of analytics.
+
+The Pages middleware serves route-specific HTML and 404 responses. Set BASE_URL in src/routes.js for the canonical origin. Run tests/mobile.py and tests/watch.py against a static server on port 8080 for the mobile interaction checks.
