@@ -38,7 +38,7 @@ const out = await (
 ).json();
 assert.equal(out.servers[0].url, "https://example.com/tv/tt123/1/2");
 assert.equal((await onRequestGet(context("/api/servers?id=oops"))).status, 400);
-assert.equal((await onRequest(context("/tv/tt112/0/0"))).status, 200);
+assert.equal((await onRequest(context("/tv/tt112/0/0"))).status, 404);
 console.log(
   "PASS sitemap, metadata, episode resolution, invalid IDs:",
   urls.length,
@@ -57,14 +57,7 @@ for (const [hash, target] of Object.entries({
   "#//external.invalid": null,
 }))
   assert.equal(legacyPath(hash, []), target);
-for (const path of [
-  "/movies",
-  "/tv",
-  "/search?q=test",
-  "/list",
-  "/settings",
-  "/unknown/path",
-]) {
+for (const path of ["/movies", "/tv", "/search?q=test", "/list", "/settings"]) {
   const res = await onRequest(context(path));
   assert.equal(res.status, 200);
   assert.ok((await res.text()).includes('type="module"'));
@@ -170,4 +163,20 @@ assert.ok(!xml.includes("tt999998"));
 assert.ok((xml.match(/<loc>/g) || []).length <= 5000);
 console.log(
   "PASS registry priority, TV substitutions, pagination, KV titles, exclusions and caching",
+);
+for (const path of ["/unknown/path", "/movie/invalid", "/missing.html"])
+  assert.equal((await onRequest(context(path))).status, 404);
+const page = await (await onRequest(context("/movie/tt0032599"))).text();
+for (const part of [
+  "Watch His Girl Friday (1940) Full Movie Free Online",
+  "og:image",
+  "<h1>",
+  "More like this",
+  "VideoObject",
+  "embedUrl",
+  "datePublished",
+])
+  assert.ok(page.includes(part), part);
+console.log(
+  "PASS initial watch content, Open Graph, related links, schema and 404s",
 );

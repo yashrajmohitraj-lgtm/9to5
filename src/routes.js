@@ -1,4 +1,6 @@
-export const origin = "https://cineversehd.pages.dev";
+import { embedded } from "./youtube.js";
+export const BASE_URL = "https://cineversehd.pages.dev";
+export const origin = BASE_URL;
 export const sections = [
   "home",
   "movies",
@@ -71,21 +73,100 @@ export function seo(m, ep) {
       partOfSeason: { "@type": "TVSeason", seasonNumber: episode.season },
       partOfSeries: { "@type": "TVSeries", name: m.seriesName || m.name },
     });
-  return { title: label + " | CineVerse", description, url, schema };
+  const year = String(m.year || "").match(/^\d{4}/)?.[0];
+  if (year) schema.datePublished = year;
+  const rating = Number(m.imdbRating);
+  if (rating > 0 && rating <= 10)
+    schema.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: rating,
+      bestRating: 10,
+      ...(Number(m.imdbVotes) > 0 ? { ratingCount: Number(m.imdbVotes) } : {}),
+    };
+  const clip = m.trailers?.find((t) => /^[\w-]{11}$/.test(t.source))?.source;
+  const full = embedded(m) || (m.type === "Short" && !m.sources ? m.id : null);
+  const embedUrl = m.origin?.startsWith("https://archive.org/details/")
+    ? "https://archive.org/embed/" + encodeURIComponent(m.id)
+    : full || clip
+      ? "https://www.youtube-nocookie.com/embed/" + (full || clip)
+      : null;
+  if (embedUrl) {
+    const preview = !full && !m.origin;
+    schema[preview ? "trailer" : "video"] = {
+      "@type": "VideoObject",
+      name: label + (preview ? " trailer" : ""),
+      description,
+      thumbnailUrl: schema.image,
+      embedUrl,
+    };
+  }
+  const title =
+    series || episode || m.type === "Short"
+      ? label + " | CineVerse"
+      : "Watch " + label + " Full Movie Free Online – CineVerse";
+  return { title, label, description, url, schema };
+}
+export function sectionMeta(loc, missing = false) {
+  const name = loc.pathname.split("/")[1];
+  const term =
+    name === "search" ? loc.searchParams.get("q")?.trim().slice(0, 120) : "";
+  const label = missing
+    ? "Page not found"
+    : term
+      ? "Search for " + term
+      : name
+        ? name[0].toUpperCase() + name.slice(1)
+        : "Movies & TV";
+  return {
+    title: label + " | CineVerse",
+    url: BASE_URL + loc.pathname.replace(/\/+$/, "").replace(/^$/, "/"),
+    description: missing
+      ? "This CineVerse page could not be found."
+      : label +
+        " on CineVerse. Explore movies, episodes, trailers and free classics.",
+  };
+}
+export function og(fields) {
+  return {
+    "og:title": fields.title,
+    "og:description": fields.description,
+    "og:type":
+      {
+        Movie: "video.movie",
+        TVSeries: "video.tv_show",
+        TVEpisode: "video.episode",
+      }[fields.schema?.["@type"]] || "website",
+    "og:url": fields.url,
+    "og:image": fields.schema?.image || BASE_URL + "/icon512.png",
+    "og:site_name": "CineVerse",
+  };
+}
+export function related(m, items) {
+  const unique = new Map();
+  for (const item of items) {
+    if (
+      item.id === m.id ||
+      pathFor(item) === pathFor(m) ||
+      item.id.startsWith("local-")
+    )
+      continue;
+    if (item.genre?.some((g) => m.genre?.includes(g)))
+      unique.set(pathFor(item), item);
+    if (unique.size === 8) break;
+  }
+  return [...unique.values()];
 }
 export function pageMeta(m, episode) {
-  const page = location.pathname.split("/")[1] || "";
-  const name = sections.includes(page) ? page : "";
-  const fields = m
-    ? seo(m, episode)
-    : {
-        title: name
-          ? name[0].toUpperCase() + name.slice(1) + " | CineVerse"
-          : "CineVerse · Movies & TV",
-        url: origin + "/" + name,
-        description:
-          "Explore movies, TV episodes, trailers and free classics on CineVerse.",
-      };
+  const fields = m ? seo(m, episode) : sectionMeta(new URL(location.href));
+  for (const [key, value] of Object.entries(og(fields))) {
+    let tag = document.querySelector('meta[property="' + key + '"]');
+    if (!tag) {
+      tag = document.createElement("meta");
+      tag.setAttribute("property", key);
+      document.head.append(tag);
+    }
+    tag.content = value;
+  }
   document.title = fields.title;
   document.querySelector('link[rel="canonical"]').href = fields.url;
   document.querySelector('meta[name="description"]').content =

@@ -1,6 +1,14 @@
 import { sitemap } from "../src/sitemap.js";
 import { listings } from "../src/listings.js";
-import { sections, readPath, seo } from "../src/routes.js";
+import {
+  sections,
+  readPath,
+  seo,
+  sectionMeta,
+  og,
+  related,
+  pathFor,
+} from "../src/routes.js";
 const esc = (v) =>
   String(v)
     .replaceAll("&", "&amp;")
@@ -18,8 +26,7 @@ export async function onRequest(ctx) {
   if (
     !["GET", "HEAD"].includes(ctx.request.method) ||
     url.pathname.startsWith("/api/") ||
-    url.pathname === "/" ||
-    /\.[^/]+$/.test(url.pathname)
+    url.pathname === "/index.html"
   )
     return ctx.next();
   const clean = url.pathname.replace(/\/+$/, "");
@@ -34,28 +41,88 @@ export async function onRequest(ctx) {
     return Response.redirect(url.href, clean === "/admin" ? 302 : 301);
   }
   const shell = () => ctx.env.ASSETS.fetch(new URL("/", url).href);
-  if (!/^\/(movie|tv)\//.test(url.pathname)) {
-    const name = clean.slice(1);
-    if (!sections.includes(name)) return shell();
-    const template = await shell();
-    const html = (await template.text())
+  async function render(m, ep, status = 200) {
+    const fields = m ? seo(m, ep) : sectionMeta(url, status === 404);
+    const head =
+      Object.entries(og(fields))
+        .map(([k, v]) => '<meta property="' + k + '" content="' + esc(v) + '">')
+        .join("") +
+      (m
+        ? '<script type="application/ld+json" id="cv-schema">' +
+          json(fields.schema) +
+          '</script><script type="application/json" id="cv-title">' +
+          json({ m, ep }) +
+          "</script>"
+        : "");
+    const more = m ? related(m, listings.values()) : [];
+    const body = m
+      ? '<main class="cvShell"><h1>' +
+        esc(fields.label) +
+        "</h1>" +
+        (m.poster
+          ? '<img width="160" alt="" src="' + esc(fields.schema.image) + '">'
+          : "") +
+        "<p>" +
+        esc(fields.description) +
+        "</p>" +
+        (m.genre || [])
+          .map(
+            (g) =>
+              '<a href="/search?q=' +
+              encodeURIComponent(g) +
+              '">' +
+              esc(g) +
+              "</a>",
+          )
+          .join(" · ") +
+        (more.length
+          ? "<h2>More like this</h2>" +
+            more
+              .map(
+                (v) =>
+                  '<a href="' + esc(pathFor(v)) + '">' + esc(v.name) + "</a>",
+              )
+              .join(" · ")
+          : "") +
+        "</main>"
+      : "";
+    const html = (await (await shell()).text())
       .replace(
         /<title>.*?<\/title>/,
-        "<title>" +
-          esc(name[0].toUpperCase() + name.slice(1)) +
-          " | CineVerse</title>",
+        () => "<title>" + esc(fields.title) + "</title>",
       )
       .replace(
-        'rel="canonical" href="https://cineversehd.pages.dev/"',
-        'rel="canonical" href="https://cineversehd.pages.dev/' +
-          esc(name) +
-          '"',
+        /<link rel="canonical"[^>]+>/,
+        () => '<link rel="canonical" href="' + esc(fields.url) + '">',
+      )
+      .replace(
+        /<meta name="description"[^>]+>/,
+        () =>
+          '<meta name="description" content="' + esc(fields.description) + '">',
+      )
+      .replace("</head>", () => head + "</head>")
+      .replace(
+        '<div id="root"></div>',
+        () => '<div id="root">' + body + "</div>",
       );
-    return new Response(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    });
+    return new Response(
+      status === 404
+        ? html.replace(
+            /<body>[\s\S]*<\/body>/,
+            '<body><main class="cvShell"><h1>404 · Page not found</h1><p>This link is unavailable.</p><a class="btn" href="/">Back to CineVerse</a></main></body>',
+          )
+        : html,
+      {
+        status,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=0, must-revalidate",
+        },
+      },
+    );
   }
-  const missing = shell;
+  const missing = () => render(null, null, 404);
+  if (!clean || sections.includes(clean.slice(1))) return render();
   const route = readPath(url.pathname);
   if (!route) return missing();
   const { id, type, season, episode } = route;
@@ -84,6 +151,7 @@ export async function onRequest(ctx) {
           { signal: AbortSignal.timeout(10000), cf: { cacheTtl: 3600 } },
         );
         if (r.status === 404) return missing();
+        if (!r.ok) throw Error("Catalog unavailable");
         const { meta } = await r.json();
         if (!meta?.name || meta.id !== id || meta.genre?.includes("Adult"))
           return missing();
@@ -114,44 +182,5 @@ export async function onRequest(ctx) {
     }
   }
   if (!m) return missing();
-  const fields = seo(m, ep);
-  const template = await shell();
-  const html = (await template.text())
-    .replace(
-      /<title>.*?<\/title>/,
-      () => "<title>" + esc(fields.title) + "</title>",
-    )
-    .replace(
-      /<link rel="canonical"[^>]+>/,
-      () => '<link rel="canonical" href="' + esc(fields.url) + '">',
-    )
-    .replace(
-      /<meta name="description"[^>]+>/,
-      () =>
-        '<meta name="description" content="' + esc(fields.description) + '">',
-    )
-    .replace(
-      "</head>",
-      () =>
-        '<script type="application/ld+json" id="cv-schema">' +
-        json(fields.schema) +
-        '</script><script type="application/json" id="cv-title">' +
-        json({ m, ep }) +
-        "</script></head>",
-    )
-    .replace(
-      '<div id="root"></div>',
-      () =>
-        '<div id="root"><h1>' +
-        esc(fields.title) +
-        "</h1><p>" +
-        esc(fields.description) +
-        "</p></div>",
-    );
-  return new Response(html, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "public, max-age=0, must-revalidate",
-    },
-  });
+  return render(m, ep);
 }

@@ -2,7 +2,7 @@ import { watchServers } from "./src/watch.js";
 import { router } from "./src/navigation.js";
 import { el, link, button, menu, stored, remember, json } from "./src/dom.js";
 import { icon } from "./src/icons.js";
-import { pathFor, readPath, pageMeta } from "./src/routes.js";
+import { pathFor, readPath, pageMeta, seo, related } from "./src/routes.js";
 import { features } from "./src/features.js";
 import { films } from "./src/films.js";
 import { hindiFilms, embedded } from "./src/youtube.js";
@@ -575,11 +575,11 @@ async function watch(path, route, state, signal) {
       guide = el("div"),
       screen = el("div"),
       actions = el("div", { class: "controls" });
-    const title = el("h2"),
+    const title = el("h1", { class: "cvTitle" }),
       description = el("p");
     function label() {
       pageMeta(m, ep);
-      title.textContent = document.title.split(" | CineVerse")[0];
+      title.textContent = seo(m, ep).label;
       description.textContent =
         ep?.overview || ep?.description || m.description || "";
     }
@@ -689,9 +689,16 @@ async function watch(path, route, state, signal) {
       el(
         "span",
         {},
-        [m.runtime, m.genre?.join(" · "), m.imdbRating && "★ " + m.imdbRating]
+        [m.runtime, m.imdbRating && "★ " + m.imdbRating]
           .filter(Boolean)
           .join(" · "),
+      ),
+      el(
+        "div",
+        { class: "cvGenres" },
+        (m.genre || []).map((g) =>
+          link("/search?q=" + encodeURIComponent(g), g),
+        ),
       ),
       description,
       el("p", {}, m.cast?.join(", ") || ""),
@@ -706,6 +713,8 @@ async function watch(path, route, state, signal) {
           { target: "_blank", rel: "noopener" },
         ),
     );
+    const more = related(m, all);
+    if (more.length) article.append(row("More like this", more));
     if ((state.play || embedded(m)) && canPlay) play();
     if (tv) {
       for (const item of all.filter((item) => item.seriesId === m.id))
@@ -789,8 +798,10 @@ function render(url, state, signal) {
     : path.slice(1);
   root.replaceChildren(header, main, footer, nav);
   if (!route || !main.childElementCount) browse(page);
-  if (route) watch(path, route, state, signal);
-  else {
+  if (route) {
+    pageMeta(null);
+    watch(path, route, state, signal);
+  } else {
     pageMeta(null);
     scrollTo(0, 0);
   }
