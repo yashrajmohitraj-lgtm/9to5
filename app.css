@@ -946,3 +946,7 @@ textarea {
     color-scheme: dark;
   }
 }
+.prose p { overflow-wrap: anywhere; }
+.prose p a { color: var(--hot); text-decoration: underline; }
+.prose p strong { color: var(--ink); }
+.prose .btn { white-space: normal; overflow-wrap: anywhere; }

@@ -12,9 +12,11 @@ export async function onRequestPost({ env, request }) {
   )
     return error(400);
   try {
-    const { email, message, website } = await request.json();
+    const { name = "", email, message, website } = await request.json();
     if (
       website ||
+      typeof name !== "string" ||
+      name.length > 100 ||
       typeof email !== "string" ||
       typeof message !== "string" ||
       !/^\S+@[^@\s]+\.\S+$/.test(email) ||
@@ -35,7 +37,7 @@ export async function onRequestPost({ env, request }) {
     await env.STUDIO.put(key, "1", { expirationTtl: 60 });
     await env.STUDIO.put(
       "contact:" + time + ":" + crypto.randomUUID(),
-      JSON.stringify({ email, message: message.trim(), time }),
+      JSON.stringify({ email, message: name.trim() ? name.trim() + "\n\n" + message.trim() : message.trim(), time }),
       { expirationTtl: 7776000 },
     );
     return Response.json({ ok: true }, { status: 201 });

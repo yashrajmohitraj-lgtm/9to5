@@ -1,7 +1,7 @@
 export const config = {
-  name: "",
+  name: "Mohit Raj",
   portfolioUrl: "",
-  contactEmail: "",
+  contactEmail: "mohitcoderxyz@gmail.com",
   siteUrl: "https://cineversehd.pages.dev",
 };
 export const BASE_URL = config.siteUrl;

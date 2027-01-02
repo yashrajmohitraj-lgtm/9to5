@@ -1,4 +1,4 @@
-const version = "cineverse-shell-v17";
+const version = "cineverse-shell-v18";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
