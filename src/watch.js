@@ -52,6 +52,7 @@ export function watchServers({
   playTrailer,
 }) {
   const q = new URLSearchParams({ id, type: ep ? "tv" : "movie" });
+  if (m.imdb) q.set("imdb", m.imdb);
   if (ep) {
     q.set("season", ep.season);
     q.set("episode", ep.episode);
@@ -221,7 +222,7 @@ export function watchServers({
         allowfullscreen: true,
         referrerpolicy: "origin",
       });
-      const slow = button("Server slow", () => fail(session));
+      const slow = button("Report broken", () => fail(session));
       const input = el("input", {
         type: "text",
         "aria-label": "Playback time in minutes and seconds",
@@ -324,7 +325,7 @@ export function watchServers({
     if (playTrailer) {
       const b = button("Trailer", trailer);
       buttons.set("trailer", b);
-      tabs.append(b);
+      tabs.prepend(b);
     }
     ready = true;
     if (pending) play();

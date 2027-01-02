@@ -25,7 +25,7 @@ function feature({
     poster:
       imdb === "tt0032599"
         ? "/posters/tt0032599.jpg"
-        : "https://images.metahub.space/poster/small/" + imdb + "/img",
+        : "https://archive.org/services/img/" + id,
     origin: "https://archive.org/details/" + id,
     sources: files.map(([file, label]) => ({
       label,

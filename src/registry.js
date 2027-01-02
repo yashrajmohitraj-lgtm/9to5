@@ -27,10 +27,11 @@ export function normalize(entry) {
     )
       throw Error("Invalid URL");
     const url = new URL(pattern);
+    const token = pattern.includes("{tmdb}") ? "{tmdb}" : "{imdb}";
     const tags =
       pattern === tv && tv !== movie
-        ? ["{imdb}", "{season}", "{episode}"]
-        : ["{imdb}"];
+        ? [token, "{season}", "{episode}"]
+        : [token];
     let rest = pattern;
     for (const tag of tags) {
       if (!rest.includes(tag)) throw Error("Missing token");

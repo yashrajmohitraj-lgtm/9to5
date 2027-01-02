@@ -12,7 +12,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
     return Response.json({ error: "Invalid title" }, { status: 400 });
   const fallback = () =>
     Response.json(
-      { source: "cinemeta", metas: [], meta: null },
+      { source: "tmdb", metas: [], meta: null },
       { headers: { "Cache-Control": "no-store" } },
     );
   if (!configured(env)) return fallback();

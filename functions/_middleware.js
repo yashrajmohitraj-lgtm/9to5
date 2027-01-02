@@ -1,217 +1,235 @@
-import { configured, details } from "../src/tmdb.js";
-import { hindiFilms } from "../src/youtube.js";
-import { features } from "../src/features.js";
+import { tmdb } from "../src/catalog-api.js";
 import { sitemap } from "../src/sitemap.js";
 import { listings } from "../src/listings.js";
-import {
-  sections,
-  readPath,
-  seo,
-  sectionMeta,
-  og,
-  related,
-  pathFor,
-} from "../src/routes.js";
-const esc = (v) =>
-  String(v)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+import { BASE_URL } from "../js/config.js";
+import { media, label, watchPath } from "../js/media.js";
+import { esc, shell, pages, legal, home, card } from "../js/site.js";
 const json = (v) => JSON.stringify(v).replaceAll("<", "\\u003c");
-function initialShell(home) {
-  const skeleton =
-    '<div class="cvSkeleton" role="status" aria-label="Loading CineVerse"></div>';
-  if (!home) return "<main>" + skeleton + "</main>";
-  const film = features[0];
-  return `<header><a class="brand" href="/"><img width="38" src="/logo.svg" alt="">Cine<i>Verse</i></a></header>
- <main><div class="quick"><a href="/movies">Full movies</a><a href="/trending">Trending</a><a href="/studio">+ Studio</a><a href="/list">My library</a></div>
- <section class="spot"><div><small>NOW SHOWING · 1 / 5</small><h2>${esc(film.name)}</h2><span>${esc([film.year, film.genre[0], film.runtime].join(" · "))}</span><p>${esc(film.description)}</p><a class="btn" href="${pathFor(film)}">▶ Play movie</a><div class="dots" aria-hidden="true"><button aria-pressed="true" disabled></button></div></div><img fetchpriority="high" src="${esc(film.poster)}" alt=""></section>${skeleton}</main>`;
-}
+const routes = {
+  "/app/": "Discover",
+  "/movies": "Movies",
+  "/tv": "TV shows",
+  "/settings": "Settings",
+  "/search": "Search",
+  "/studio": "Studio",
+  "/list": "My list",
+  "/shorts": "Short films",
+};
+const alias = {
+  "/home": "/app/",
+  "/app": "/app/",
+  "/admin": "/studio",
+  "/discover": "/app/",
+  "/trending": "/app/",
+  "/library": "/list",
+  "/free": "/movies",
+};
 export async function onRequest(ctx) {
-  const url = new URL(ctx.request.url);
-  if (
-    url.pathname === "/sitemap.xml" &&
-    ["GET", "HEAD"].includes(ctx.request.method)
-  )
-    return sitemap(ctx);
-  if (
-    !["GET", "HEAD"].includes(ctx.request.method) ||
-    url.pathname.startsWith("/api/") ||
-    url.pathname === "/index.html"
-  )
+  const { request, env } = ctx,
+    url = new URL(request.url),
+    path = url.pathname;
+  if (path.startsWith("/api/") || !["GET", "HEAD"].includes(request.method))
     return ctx.next();
-  const clean = url.pathname.replace(/\/+$/, "");
-  const alias = new Map([
-    ["/home", "/"],
-    ["/free", "/movies"],
-    ["/library", "/list"],
-    ["/admin", "/studio"],
-  ]);
-  if (alias.has(clean)) {
-    url.pathname = alias.get(clean);
-    return Response.redirect(url.href, clean === "/admin" ? 302 : 301);
+  if (path === "/sitemap.xml") return sitemap(ctx);
+  const go = (u) => Response.redirect(url.origin + u, 301);
+  if (alias[path]) return go(alias[path] + url.search);
+  const key = path.slice(1).replace(/\/$/, "");
+  if (Object.hasOwn(pages, key) && !path.endsWith("/")) return go(path + "/");
+  if (
+    path.endsWith("/") &&
+    path !== "/" &&
+    !Object.hasOwn(pages, key) &&
+    path !== "/app/"
+  )
+    return go(path.replace(/\/+$/, "") + url.search);
+  const template = env.ASSETS.fetch(url.origin + "/").then((r) => r.text());
+  let title = routes[path],
+    body = "",
+    desc = "",
+    schema,
+    poster = BASE_URL + "/logo.svg",
+    status = 200,
+    canonical = BASE_URL + path;
+  const query = url.searchParams.get("q")?.slice(0, 100) || "";
+  const watch = path.match(
+    /^\/watch\/(?:movie\/([1-9]\d{0,8})|tv\/([1-9]\d{0,8})\/([1-9]\d{0,3})\/([1-9]\d{0,4}))$/,
+  );
+  const old = path.match(/^\/(movie|tv)\/(tt\d{1,12})(?:\/(\d+)\/(\d+))?$/);
+  try {
+    if (path === "/") {
+      title = "Find your next watch";
+      body = home();
+      desc =
+        "Explore movies, trailers and episode guides with CineVerse. Save a watchlist on your device.";
+    } else if (Object.hasOwn(pages, key)) {
+      title = pages[key];
+      body = legal(key);
+    } else if (title) {
+      if (path === "/search" && query) {
+        title += " · " + query;
+        canonical += "?q=" + encodeURIComponent(query);
+      }
+      const genre = url.searchParams.get("genre");
+      if (["/movies", "/tv"].includes(path) && /^\d{1,6}$/.test(genre)) {
+        title += " · Genre " + genre;
+        canonical += "?genre=" + genre;
+      }
+      body = `<section class="browse"><small>CineVerse</small><h1>${esc(title)}</h1>
+${["/app/", "/movies", "/tv", "/search"].includes(path) ? `<form id="search" action="/search"><input name="q" aria-label="Search movies and TV shows" placeholder="Search movies and TV shows" autocomplete="off" maxlength="100" value="${esc(query)}"><button class="btn">Search</button><div id="matches" hidden></div></form>` : ""}
+<div id="feed"><div class="skeleton" role="status" aria-label="Loading"></div></div></section>`;
+    } else if (watch) {
+      const type = watch[1] ? "movie" : "tv",
+        id = watch[1] || watch[2],
+        season = +watch[3],
+        episode = +watch[4],
+        base = type + "/" + id;
+      const [d, s] = await Promise.all([
+        tmdb(env, base),
+        season ? tmdb(env, base + "/season/" + season) : null,
+      ]);
+      const m = d && media(d, type),
+        eps = s?.episodes || [],
+        ep = eps.find((e) => e.episode_number === episode);
+      if (m && (!season || ep)) {
+        const trailer = d.videos?.results?.find(
+          (v) =>
+            v.type === "Trailer" &&
+            v.site === "YouTube" &&
+            /^[\w-]{11}$/.test(v.key),
+        );
+        Object.assign(m, {
+          imdb: d.external_ids?.imdb_id,
+          trailer: trailer?.key,
+          ...(season ? { season, episode } : {}),
+        });
+        title = label(m);
+        desc = ep?.overview || m.description;
+        poster = m.backdrop || m.poster || poster;
+        const genres = d.genres || [],
+          cast = (d.credits?.cast || [])
+            .slice(0, 6)
+            .map((c) => c.name)
+            .join(", ");
+        const date = ep?.air_date || d.release_date || d.first_air_date;
+        const graph = [
+          {
+            "@type": season ? "TVEpisode" : "Movie",
+            name: title,
+            datePublished: date || undefined,
+            image: m.poster || poster,
+            description: desc,
+            genre: genres.map((g) => g.name),
+            aggregateRating:
+              d.vote_count && d.vote_average
+                ? {
+                    "@type": "AggregateRating",
+                    ratingValue: d.vote_average,
+                    ratingCount: d.vote_count,
+                    bestRating: 10,
+                  }
+                : undefined,
+          },
+        ];
+        if (trailer)
+          graph.push({
+            "@type": "VideoObject",
+            name: m.name + " trailer",
+            description: m.description,
+            thumbnailUrl: poster,
+            uploadDate: trailer.published_at,
+            embedUrl: "https://www.youtube-nocookie.com/embed/" + m.trailer,
+          });
+        schema = { "@context": "https://schema.org", "@graph": graph };
+        const more = (d.similar?.results || [])
+          .map((x) => media(x, type))
+          .filter(Boolean)
+          .slice(0, 12);
+        const link = (sn, en, text) =>
+          `<a class="pill" href="/watch/tv/${id}/${sn}/${en}">${esc(text)}</a>`;
+        const seasons = (d.seasons || []).filter(
+            (a) => a.season_number > 0 && a.episode_count > 0,
+          ),
+          prev = seasons.find((a) => a.season_number === season - 1),
+          next = seasons.find((a) => a.season_number === season + 1);
+        const runtime = ep?.runtime || d.runtime;
+        body = `<article class="wrap watch"><script type="application/json" id="titleData">${json(m)}</script>
+<div class="intro">${m.poster ? `<img src="${m.poster}" alt="">` : ""}<div><small>${season ? "Season " + season + " · Episode " + episode : "Movie"} · ${esc(m.year)} ${runtime ? " · " + runtime + " min" : ""} · ★ ${esc(m.rating)}</small><h1>${esc(m.name)}</h1>${ep ? "<h3>" + esc(ep.name) + "</h3>" : ""}
+<div class="controls">${genres.map((g) => `<a href="/${season ? "tv" : "movies"}?genre=${g.id}">${esc(g.name)}</a>`).join("")}<button id="save">Save to list</button></div></div></div>
+<div id="theater"><div class="line"><div id="bar"></div><button id="full">Fullscreen</button></div><div id="screen"><div class="skeleton"></div></div></div>
+${
+  season
+    ? `<div class="controls">${episode > 1 ? link(season, episode - 1, "← Previous") : prev ? link(season - 1, prev.episode_count, "← Previous") : ""}${eps.some((e) => e.episode_number === episode + 1) ? link(season, episode + 1, "Next →") : next ? link(season + 1, 1, "Next →") : ""}</div>
+<h2>Episodes</h2><div class="row">${seasons.map((a) => link(a.season_number, 1, a.name)).join("")}</div><div class="episodes">${eps.map((e) => link(season, e.episode_number, e.episode_number + ". " + e.name)).join("")}</div>`
+    : ""
+}
+<p>${esc(desc)}</p><p><b>Cast</b> &nbsp; ${esc(cast)}</p>${more.length ? `<h2>More like this</h2><div class="row">${more.map(card).join("")}</div>` : ""}</article>`;
+      }
+    } else if (
+      old &&
+      (!old[3] || (old[1] === "tv" && +old[3] > 0 && +old[4] > 0))
+    ) {
+      const d = await tmdb(env, "find/" + old[2]),
+        m = d?.[old[1] + "_results"]?.[0];
+      if (m)
+        return go(
+          watchPath({
+            id: m.id,
+            type: old[1],
+            season: +old[3],
+            episode: +old[4],
+          }),
+        );
+    }
+    if (
+      !body &&
+      (/^\/tv\/(device|show)-[^/]+\/\d+\/\d+$/.test(path) ||
+        listings.get(path)?.sources ||
+        /^\/movie\/(pub|local)-[\w-]+$/.test(path))
+    ) {
+      title = listings.get(path)?.name || "Studio title";
+      body = `<article class="wrap watch"><h1>${esc(title)}</h1><div id="native"></div></article>`;
+    }
+  } catch {
+    status = 503;
+    title = "Catalog temporarily unavailable";
+    body =
+      '<section><h1>We couldn’t load this title.</h1><a class="btn" href="">Retry</a></section>';
   }
-  const shell = () => ctx.env.ASSETS.fetch(new URL("/", url).href);
-  async function render(m, ep, status = 200) {
-    const fields = m ? seo(m, ep) : sectionMeta(url, status === 404);
-    const head =
-      (configured(ctx.env) ? '<meta name="cv-metadata" content="tmdb">' : "") +
-      Object.entries(og(fields))
-        .map(([k, v]) => '<meta property="' + k + '" content="' + esc(v) + '">')
-        .join("") +
-      (m
-        ? '<script type="application/ld+json" id="cv-schema">' +
-          json(fields.schema) +
-          '</script><script type="application/json" id="cv-title">' +
-          json({ m, ep }) +
-          "</script>"
-        : "");
-    const more = m ? related(m, listings.values()) : [];
-    const body = m
-      ? '<main class="cvShell"><h1>' +
-        esc(fields.label) +
-        "</h1>" +
-        (m.poster
-          ? '<img width="160" alt="" src="' + esc(fields.schema.image) + '">'
-          : "") +
-        "<p>" +
-        esc(fields.description) +
-        "</p>" +
-        (m.genre || [])
-          .map(
-            (g) =>
-              '<a href="/search?q=' +
-              encodeURIComponent(g) +
-              '">' +
-              esc(g) +
-              "</a>",
-          )
-          .join(" · ") +
-        (more.length
-          ? "<h2>More like this</h2>" +
-            more
-              .map(
-                (v) =>
-                  '<a href="' + esc(pathFor(v)) + '">' + esc(v.name) + "</a>",
-              )
-              .join(" · ")
-          : "") +
-        "</main>"
-      : initialShell(!clean);
-    const html = (await (await shell()).text())
-      .replace("<head>", () =>
-        !clean
-          ? "<head>" +
-            [features[0], ...hindiFilms]
-              .map(
-                (m) =>
-                  '<link rel="preload" as="image" fetchpriority="high" href="' +
-                  esc(m.poster) +
-                  '">',
-              )
-              .join("")
-          : "<head>",
-      )
-      .replace(
-        /<title>.*?<\/title>/,
-        () => "<title>" + esc(fields.title) + "</title>",
-      )
-      .replace(
-        /<link rel="canonical"[^>]+>/,
-        () => '<link rel="canonical" href="' + esc(fields.url) + '">',
-      )
-      .replace(
-        /<meta name="description"[^>]+>/,
-        () =>
-          '<meta name="description" content="' + esc(fields.description) + '">',
-      )
-      .replace("</head>", () => head + "</head>")
-      .replace(
-        '<div id="root"></div>',
-        () => '<div id="root">' + body + "</div>",
-      );
-    return new Response(
-      status === 404
-        ? html.replace(
-            /<body>[\s\S]*<\/body>/,
-            '<body><main class="cvShell"><h1>404 · Page not found</h1><p>This link is unavailable.</p><a class="btn" href="/">Back to CineVerse</a></main></body>',
-          )
-        : html,
-      {
-        status,
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "public, max-age=0, must-revalidate",
-        },
-      },
-    );
+  if (!body) {
+    status = 404;
+    title = "Page not found";
+    body =
+      '<section><small>404</small><h1>Page not found</h1><a class="btn" href="/app/">Browse titles</a></section>';
   }
-  const missing = () => render(null, null, 404);
-  if (!clean || sections.includes(clean.slice(1))) return render();
-  const route = readPath(url.pathname);
-  if (!route) return missing();
-  const { id, type, season, episode } = route;
-  const path = url.pathname.replace(/\/$/, "");
-  let m = listings.get(path),
-    ep;
-  if (/^local-[a-f0-9-]{36}$/.test(id)) {
-    const template = await shell();
-    return new Response(template.body, {
+  desc ||= title + " on CineVerse. Browse movies, shows and trailers.";
+  title += " – CineVerse";
+  const head = `<title>${esc(title)}</title><link rel="canonical" href="${esc(canonical)}"><meta name="description" content="${esc(desc)}">${Object.entries(
+    {
+      title,
+      description: desc,
+      url: canonical,
+      image: poster,
+      type: watch ? "video.other" : "website",
+      site_name: "CineVerse",
+    },
+  )
+    .map(([k, v]) => `<meta property="og:${k}" content="${esc(v)}">`)
+    .join(
+      "",
+    )}${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ""}`;
+  return new Response(
+    request.method === "HEAD"
+      ? null
+      : (await template)
+          .replace("<!--head-->", () => head)
+          .replace("<!--shell-->", () => shell(body, path)),
+    {
+      status,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
-        "X-Robots-Tag": "noindex",
+        "Cache-Control": status === 200 ? "public, max-age=120" : "no-store",
+        ...(url.origin !== BASE_URL ? { "X-Robots-Tag": "noindex" } : {}),
       },
-    });
-  }
-  if (!m && /^pub-[a-f0-9-]+$/.test(id)) {
-    const catalog = await ctx.env.STUDIO.get("titles", "json");
-    m = catalog?.titles?.find((t) => t.id === id);
-  }
-  const remote =
-    /^tt\d+$/.test(id) && !m?.sources?.length
-      ? await details(ctx.env, id, type)
-      : null;
-  if (remote && !episode) m = { ...m, ...remote };
-  if (!m && /^tt\d{1,12}$/.test(id)) {
-    m = listings.get("/" + (type === "movie" ? "movie" : "tv") + "/" + id);
-    if (!m || episode) {
-      try {
-        const r = await fetch(
-          "https://v3-cinemeta.strem.io/meta/" + type + "/" + id + ".json",
-          { signal: AbortSignal.timeout(10000), cf: { cacheTtl: 3600 } },
-        );
-        if (r.status === 404) return missing();
-        if (!r.ok) throw Error("Catalog unavailable");
-        const { meta } = await r.json();
-        if (!meta?.name || meta.id !== id || meta.genre?.includes("Adult"))
-          return missing();
-        if (episode) {
-          ep = meta.videos?.find(
-            (e) => e.episode === episode && e.season === season,
-          );
-          if (!ep) return missing();
-        }
-        m = {
-          id,
-          type,
-          name: meta.name,
-          poster: meta.poster,
-          description: meta.description,
-          genre: meta.genre,
-          year: meta.year,
-          trailers: meta.trailers,
-          runtime: meta.runtime,
-          cast: meta.cast,
-          imdbRating: meta.imdbRating,
-          awards: meta.awards,
-          moviedb_id: meta.moviedb_id,
-        };
-      } catch {
-        return shell();
-      }
-    }
-  }
-  if (!m) return missing();
-  return render(remote ? { ...m, ...remote } : m, ep);
+    },
+  );
 }

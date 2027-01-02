@@ -1,0 +1,66 @@
+[
+  {
+    "id": "youtube",
+    "name": "YouTube",
+    "kind": "legal",
+    "enabled": true,
+    "movie": null,
+    "tv": null
+  },
+  {
+    "id": "archive",
+    "name": "Archive.org",
+    "kind": "legal",
+    "enabled": true,
+    "movie": null,
+    "tv": null
+  },
+  {
+    "id": "vidlink",
+    "name": "Server 1",
+    "kind": "embed",
+    "enabled": true,
+    "movie": "https://vidlink.pro/movie/{tmdb}",
+    "tv": "https://vidlink.pro/tv/{tmdb}/{season}/{episode}"
+  },
+  {
+    "id": "vidfast",
+    "name": "Server 2",
+    "kind": "embed",
+    "enabled": true,
+    "movie": "https://vidfast.pro/movie/{tmdb}",
+    "tv": "https://vidfast.pro/tv/{tmdb}/{season}/{episode}"
+  },
+  {
+    "id": "videasy",
+    "name": "Server 3",
+    "kind": "embed",
+    "enabled": true,
+    "movie": "https://videasy.net/movie/{tmdb}",
+    "tv": "https://videasy.net/tv/{tmdb}/{season}/{episode}"
+  },
+  {
+    "id": "embed",
+    "name": "Server 4",
+    "kind": "embed",
+    "enabled": true,
+    "movie": "https://embed.su/embed/movie/{imdb}",
+    "tv": "https://embed.su/embed/tv/{imdb}/{season}/{episode}"
+  },
+  {
+    "id": "vidsrc",
+    "name": "Server 5",
+    "kind": "embed",
+    "enabled": true,
+    "movie": "https://vidsrc.vip/embed/movie/{tmdb}",
+    "tv": "https://vidsrc.vip/embed/tv/{tmdb}/{season}/{episode}"
+  },
+  {
+    "id": "111movies",
+    "name": "Server 6",
+    "kind": "embed",
+    "enabled": true,
+    "movie": "https://111movies.com/movie/{tmdb}",
+    "tv": "https://111movies.com/tv/{tmdb}/{season}/{episode}"
+  }
+]

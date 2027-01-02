@@ -17,22 +17,29 @@ const env = {
   },
 };
 const context = (path) => ({ request: new Request(site + path), env });
-const urls = [
-  ...readFileSync("sitemap.xml", "utf8").matchAll(/<loc>(.*?)<\/loc>/g),
-].map((m) => m[1]);
+import { handle, fixture } from "./preview.mjs";
+const original = globalThis.fetch;
+globalThis.fetch = fixture;
+const get = (path) => handle(new Request(site + path));
+const map = await get("/sitemap.xml");
+assert.match(map.headers.get("cache-control"), /3600/);
+const urls = Array.from(
+  (await map.text()).matchAll(/<loc>(.*?)<\/loc>/g),
+  (m) => m[1],
+);
+assert(urls.length >= 11 && urls.length <= 5000);
 assert.equal(urls.length, new Set(urls).size);
+const titles = new Set();
 for (const url of urls) {
-  const path = new URL(url).pathname;
-  if (!/^\/(tv|movie)\//.test(path)) continue;
-  const res = await onRequest(context(path));
-  assert.equal(res.status, 200, path);
-  const text = await res.text();
-  assert.ok(text.includes('rel="canonical" href="' + url + '"'), url);
-  assert.equal(
-    JSON.parse(text.match(/id="cv-schema">(.*?)<\/script>/)[1]).url,
-    url,
-  );
+  const r = await handle(new Request(url));
+  assert.equal(r.status, 200, url);
+  const html = await r.text();
+  assert(html.includes('rel="canonical" href="' + url + '"'));
+  titles.add(html.match(/<title>(.*?)<\/title>/)[1]);
+  assert(!html.includes("test-only"));
+  assert(html.includes('href="/contact/"'));
 }
+assert.equal(titles.size, urls.length);
 const out = await (
   await onRequestGet(context("/api/servers?id=tt123&season=1&ep=2"))
 ).json();
@@ -63,7 +70,7 @@ for (const path of ["/movies", "/tv", "/search?q=test", "/list", "/settings"]) {
   assert.ok((await res.text()).includes('type="module"'));
 }
 for (const [path, target] of [
-  ["/home", "/"],
+  ["/home", "/app/"],
   ["/library", "/list"],
   ["/free", "/movies"],
 ]) {
@@ -129,54 +136,49 @@ for (const q of [
   "id=tt1&type=bad",
 ])
   assert.equal((await lookup(q)).status, 400);
-const original = globalThis.fetch;
-const pub = "pub-" + crypto.randomUUID();
-globalThis.fetch = async (url) => {
-  const type = url.includes("/movie/") ? "movie" : "series";
-  const n = Number(url.match(/skip=(\d+)/)[1]);
-  return Response.json({
-    metas:
-      n > 50
-        ? []
-        : [
-            { id: "tt999999" + n, name: type + n, type },
-            { id: "tt999998", name: "Excluded", type, genre: ["Adult"] },
-          ],
-  });
-};
-const map = await onRequest({
-  request: new Request(site + "/sitemap.xml"),
-  env: {
-    STUDIO: {
-      get: async () => ({
-        titles: [{ id: pub, name: "Studio test", type: "movie" }],
-      }),
-    },
-  },
-});
-globalThis.fetch = original;
-const xml = await map.text();
-assert.match(map.headers.get("Cache-Control"), /3600/);
-for (const str of ["/movie/tt99999950", "/tv/tt99999950", pub, "<lastmod>"])
-  assert.ok(xml.includes(str), str);
-assert.ok(!xml.includes("tt999998"));
-assert.ok((xml.match(/<loc>/g) || []).length <= 5000);
-console.log(
-  "PASS registry priority, TV substitutions, pagination, KV titles, exclusions and caching",
-);
-for (const path of ["/unknown/path", "/movie/invalid", "/missing.html"])
-  assert.equal((await onRequest(context(path))).status, 404);
-const page = await (await onRequest(context("/movie/tt0032599"))).text();
+for (const p of ["/missing", "/movie/invalid", "/unknown/path"])
+  assert.equal((await get(p)).status, 404);
+const page = await (await get("/watch/movie/27205")).text();
 for (const part of [
-  "Watch His Girl Friday (1940) Full Movie Free Online",
+  "Inception",
   "og:image",
-  "<h1>",
   "More like this",
   "VideoObject",
   "embedUrl",
-  "datePublished",
+  "<h1>",
 ])
-  assert.ok(page.includes(part), part);
+  assert(page.includes(part));
+assert.equal((await get("/movie/tt1375666")).status, 301);
+assert.equal((await get("/api/tmdb?path=https://example.org")).status, 400);
+const { env: previewEnv } = await import("./preview.mjs");
+const six = await (
+  await get("/api/servers?id=27205&imdb=tt1375666&type=movie")
+).json();
+assert.equal(six.servers.length, 6);
+assert(six.servers[3].url.endsWith("tt1375666"));
+const { check } = await import("../worker/health.js");
+global.fetch = async (u) =>
+  new Response(u.includes("vidlink") ? "404" : "x".repeat(2049));
+await check(previewEnv);
+const health = JSON.parse(await previewEnv.STUDIO.get("server_health"));
+assert.equal(health.servers.vidlink, "down");
+assert.equal(health.servers.vidfast, "up");
+await previewEnv.STUDIO.put("server_health", health);
+assert.equal(
+  (await (await get("/api/servers?id=27205")).json()).servers[0].id,
+  "vidfast",
+);
+const post = () =>
+  handle(
+    new Request(site + "/api/contact", {
+      method: "POST",
+      headers: { Origin: site, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "test@example.org", message: "Hello" }),
+    }),
+  );
+assert.equal((await post()).status, 201);
+assert.equal((await post()).status, 429);
+globalThis.fetch = original;
 console.log(
-  "PASS initial watch content, Open Graph, related links, schema and 404s",
+  "PASS SEO, registry, health checks, contact rate limit and watch routes",
 );

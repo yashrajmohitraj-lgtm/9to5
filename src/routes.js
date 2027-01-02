@@ -1,5 +1,6 @@
 import { embedded } from "./youtube.js";
-export const BASE_URL = "https://cineversehd.pages.dev";
+import { BASE_URL } from "../js/config.js";
+export { BASE_URL };
 export const origin = BASE_URL;
 export const sections = [
   "home",

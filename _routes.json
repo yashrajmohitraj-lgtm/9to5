@@ -1,1 +1,19 @@
-{"version":1,"include":["/*"],"exclude":["/posters/*","/src/*","/app.js","/app.css","/sw.js","/logo.svg","/icon192.png","/icon512.png","/manifest.json","/catalog.json","/robots.txt"]}
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/js/*",
+    "/fonts/*",
+    "/posters/*",
+    "/src/*",
+    "/app.js",
+    "/app.css",
+    "/sw.js",
+    "/logo.svg",
+    "/icon192.png",
+    "/icon512.png",
+    "/manifest.json",
+    "/catalog.json",
+    "/robots.txt"
+  ]
+}

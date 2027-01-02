@@ -258,7 +258,7 @@ export function studio(
           ? validUrl(form.get("poster"))
           : video
             ? "https://i.ytimg.com/vi/" + video + "/hqdefault.jpg"
-            : "./logo.svg",
+            : "/logo.svg",
         runtime: video ? "YouTube" : episode ? "Episode" : "Full movie",
         year: form.get("year"),
         sources: files,

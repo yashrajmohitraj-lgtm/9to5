@@ -1,3 +1,4 @@
+import { watchPath } from "../js/media.js";
 import { pathFor } from "./routes.js";
 export function continuing(items, store = localStorage) {
   const index = new Map(items.map((m) => [m.id, m]));
@@ -19,11 +20,14 @@ export function continuing(items, store = localStorage) {
     if (
       !m?.name ||
       !m.id ||
-      (!index.has(id) && (!/^tt\d+$/.test(id) || m.id !== id))
+      (!index.has(id) && (!/^(tt)?\d+$/.test(id) || String(m.id) !== id))
     )
       continue;
     const ep = episode ? { season: +season, episode: +episode } : null;
-    const path = pathFor(m, ep);
+    const path =
+      /^\d+$/.test(id) && ["movie", "tv"].includes(m.type)
+        ? watchPath({ ...m, ...ep })
+        : pathFor(m, ep);
     const time = Number(mark.savedAt) || 0;
     if (latest.has(path) && latest.get(path).time >= time) continue;
     latest.set(path, {

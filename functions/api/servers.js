@@ -6,7 +6,7 @@ const youtube = new Map([
   ["tt2330927", embedded(hindiFilms[0])],
   ["tt0146645", embedded(hindiFilms[1])],
 ]);
-function resolve(s, id, tv, season, episode) {
+function resolve(s, id, tv, season, episode, tmdb) {
   if (s.id === "youtube") {
     const video = !tv && youtube.get(id);
     return video ? "https://www.youtube-nocookie.com/embed/" + video : null;
@@ -19,14 +19,24 @@ function resolve(s, id, tv, season, episode) {
       ? "https://archive.org/embed/" + encodeURIComponent(item.id)
       : null;
   }
-  return (tv ? s.tv : s.movie)
+  const tpl = tv ? s.tv : s.movie;
+  if (
+    !tpl ||
+    (!id && tpl.includes("{imdb}")) ||
+    (!tmdb && tpl.includes("{tmdb}"))
+  )
+    return null;
+  return tpl
+    .replaceAll("{tmdb}", tmdb)
     ?.replaceAll("{imdb}", id)
     .replaceAll("{season}", season)
     .replaceAll("{episode}", episode);
 }
 export async function onRequestGet({ request, env }) {
   const q = new URL(request.url).searchParams;
-  const id = q.get("id"),
+  const raw = q.get("id"),
+    tmdb = /^[1-9]\d{0,8}$/.test(raw) ? raw : null,
+    id = tmdb ? q.get("imdb") : raw,
     type =
       q.get("type") ??
       (q.has("season") || q.has("episode") || q.has("ep") ? "tv" : "movie");
@@ -34,12 +44,12 @@ export async function onRequestGet({ request, env }) {
     season = q.get("season"),
     episode = q.get("episode") ?? q.get("ep");
   if (
-    !/^tt\d{1,12}$/.test(id) ||
+    ((!tmdb || id) && !/^tt\d{1,12}$/.test(id)) ||
     !["movie", "tv"].includes(type) ||
     (tv && (!/^[1-9]\d{0,3}$/.test(season) || !/^[1-9]\d{0,4}$/.test(episode)))
   ) {
     return Response.json(
-      { error: "Invalid IMDb ID, type or episode." },
+      { error: "Invalid TMDB or IMDb ID, type or episode." },
       { status: 400 },
     );
   }
@@ -52,13 +62,16 @@ export async function onRequestGet({ request, env }) {
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
+  const health = await env.STUDIO.get("server_health", "json").catch(
+    () => null,
+  );
   const servers = [];
   const seen = new Set();
   for (const s of list.sort(
     (a, b) => Number(b.kind === "legal") - Number(a.kind === "legal"),
   )) {
-    if (!s.enabled) continue;
-    const url = resolve(s, id, tv, season, episode);
+    if (!s.enabled || health?.servers?.[s.id] === "down") continue;
+    const url = resolve(s, id, tv, season, episode, tmdb);
     if (!url || !url.startsWith("https://") || seen.has(url)) continue;
     seen.add(url);
     servers.push({ id: s.id, name: s.name, url });

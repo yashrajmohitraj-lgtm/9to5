@@ -62,7 +62,7 @@ globalThis.fetch = async (url, opts) => {
     });
   return Response.json(sample);
 };
-assert.equal((await (await lookup(q, {})).json()).source, "cinemeta");
+assert.equal((await (await lookup(q, {})).json()).source, "tmdb");
 assert.equal((await lookup("type=movie&id=../")).status, 400);
 assert.equal(calls, 0);
 const result = await (await lookup(q)).json();
@@ -75,11 +75,11 @@ assert.equal(
 );
 assert.equal((await (await lookup("type=trending")).json()).metas.length, 1);
 const html = await (
-  await onRequest({ request: new Request(site + "/movie/tt0111161"), env })
+  await onRequest({ request: new Request(site + "/watch/movie/278"), env })
 ).text();
 assert(
   html.includes("Example description") &&
-    html.includes("cv-metadata") &&
+    html.includes("application/ld+json") &&
     !html.includes(token),
 );
 globalThis.fetch = async () =>
@@ -88,13 +88,13 @@ globalThis.fetch = async () =>
     ...sample,
     external_ids: { imdb_id: "tt123" },
   });
-assert.equal((await (await lookup(q)).json()).source, "cinemeta");
+assert.equal((await (await lookup(q)).json()).source, "tmdb");
 globalThis.fetch = async () => new Response("", { status: 429 });
-assert.equal((await (await lookup(q)).json()).source, "cinemeta");
+assert.equal((await (await lookup(q)).json()).source, "tmdb");
 globalThis.fetch = async () => {
   throw Error("timeout");
 };
-assert.equal((await (await lookup(q)).json()).source, "cinemeta");
+assert.equal((await (await lookup(q)).json()).source, "tmdb");
 globalThis.fetch = orig;
 console.log(
   "PASS TMDB fixtures, identity checks, private authorization, SSR, rate limits and fallback",

@@ -1,0 +1,10 @@
+name = "cineverse-health"
+main = "health.js"
+compatibility_date = "2025-12-01"
+workers_dev = false
+[triggers]
+crons = ["*/30 * * * *"]
+
+[[kv_namespaces]]
+binding = "STUDIO"
+id = "7f21d2c33d9349908ff53e5b67413f3c"
