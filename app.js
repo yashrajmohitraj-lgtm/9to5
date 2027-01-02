@@ -178,9 +178,24 @@ async function browse() {
         ["Popular", "" + type + "/popular", type],
         ["Top rated", type + "/top_rated", type],
       ];
+  if (type === "movie") {
+    feeds.push(
+      ["Action Blockbusters", "discover/movie", "movie", { with_genres: 28 }],
+      ["Mystery Picks", "discover/movie", "movie", { with_genres: 9648 }],
+      ["Sci-Fi Worlds", "discover/movie", "movie", { with_genres: 878 }],
+    );
+  }
   const blocks = await Promise.allSettled(
-    feeds.map(([, url, t]) => results(url, t)),
+    feeds.map(([, url, t, options]) => results(url, t, options)),
   );
+  // Give each genre its own set of picks, even for multi-genre films.
+  const featured = new Set();
+  for (const block of blocks.slice(3)) {
+    if (block.status !== "fulfilled") continue;
+    const unique = block.value.filter((movie) => !featured.has(movie.id));
+    if (unique.length) block.value = unique;
+    block.value.forEach((movie) => featured.add(movie.id));
+  }
   const hero = blocks[0].value?.find((m) => m.backdrop);
   feed.innerHTML =
     (hero
@@ -194,11 +209,7 @@ async function browse() {
           : "<p>Could not load " + feeds[i][0] + '. <a href="">Retry</a></p>',
       )
       .join("") +
-    (type === "movie"
-      ? row("Archive classics", features.map(local)) +
-        row("Hindi films", hindiFilms.map(local)) +
-        row("Short films", films.map(local))
-      : row("Classic episodes", serial.map(local)));
+    (type === "tv" ? row("Classic episodes", serial.map(local)) : "");
 }
 if (feed)
   browse().catch(

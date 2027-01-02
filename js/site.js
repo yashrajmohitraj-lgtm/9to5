@@ -95,7 +95,9 @@ export function home() {
     "Movies",
     "TV Shows",
     "Trailers",
-    "Classics",
+    "Action",
+    "Mystery",
+    "Sci-Fi",
     "New releases",
     "Top rated",
   ]
