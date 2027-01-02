@@ -168,6 +168,23 @@ assert.equal(
   (await (await get("/api/servers?id=27205")).json()).servers[0].id,
   "vidfast",
 );
+const originalServers = await previewEnv.STUDIO.get("servers");
+const down = Object.fromEntries(originalServers.map(s => [s.id, "down"]));
+down.archive = "up"; // Not applicable to this title
+await previewEnv.STUDIO.put("server_health", { servers: down });
+for (const query of [
+  "id=27205&imdb=tt1375666&type=movie",
+  "id=1396&imdb=tt0903747&type=tv&season=1&episode=2",
+]) {
+  const response = await get("/api/servers?" + query);
+  const data = await response.json();
+  assert.equal(data.healthFallback, true);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(data.servers.map(s => s.id), six.servers.map(s => s.id));
+}
+await previewEnv.STUDIO.put("servers", originalServers.map(s => ({ ...s, enabled: false })));
+assert.deepEqual((await (await get("/api/servers?id=27205")).json()).servers, []);
+await previewEnv.STUDIO.put("servers", originalServers);
 const post = () =>
   handle(
     new Request(site + "/api/contact", {

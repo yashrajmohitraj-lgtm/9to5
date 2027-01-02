@@ -1,4 +1,4 @@
-import { el, button, link, json } from "./dom.js";
+import { el, button, link } from "./dom.js";
 
 export function clock(seconds) {
   return (
@@ -152,12 +152,14 @@ export function watchServers({
     highlight("trailer");
     playTrailer();
   }
+  let loadError = false;
   function exhausted() {
     reset();
     const panel = el(
       "section",
       { class: "cvFallback" },
-      el("strong", {}, "No more servers available"),
+      el("strong", {}, loadError ? "Could not load the server list." :
+        list.length ? "All servers tried." : "No sources listed for this title."),
       list.map((s) =>
         link(s.url, "Open in new tab · " + s.name, "", {
           target: "_blank",
@@ -173,11 +175,9 @@ export function watchServers({
       playTrailer && button("Trailer", trailer, "btn"),
       button("Retry servers", () => {
         failed.clear();
-        if (list.length) choose(list[0]);
-        else {
-          pending = true;
-          load();
-        }
+        pending = true;
+        screen.replaceChildren();
+        load();
       }),
     );
     screen.replaceChildren(panel);
@@ -299,24 +299,36 @@ export function watchServers({
   }
   async function load() {
     ready = false;
+    clearTimeout(toastTimer);
+    notice.textContent = "";
     tabs.replaceChildren("Loading servers…");
     try {
-      const result = await json("/api/servers?" + q);
+      loadError = false;
+      const response = await fetch("/api/servers?" + q, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw Error("Server list unavailable");
+      const result = await response.json();
       if (signal.aborted) return;
       list = result.servers.filter(
-        (s) => /^https:\/\//.test(s.url) && URL.canParse(s.url),
+        (s) => {
+          try { return new URL(s.url).protocol === "https:"; }
+          catch { return false; }
+        },
       );
       connect(list, signal);
+      if (result.healthFallback) toast("Server checks failed. Playback may vary.");
     } catch {
+      loadError = true;
       list = [];
     }
     if (signal.aborted) return;
     tabs.replaceChildren();
     buttons.clear();
-    notice.textContent = "";
     for (const s of list) {
       const b = button(s.name, () => {
-        failed.clear();
+        failed.delete(s.id);
         choose(s);
       });
       buttons.set(s.id, b);

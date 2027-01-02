@@ -65,16 +65,30 @@ export async function onRequestGet({ request, env }) {
   const health = await env.STUDIO.get("server_health", "json").catch(
     () => null,
   );
-  const servers = [];
+  const servers = [], unverified = [];
   const seen = new Set();
   for (const s of list.sort(
     (a, b) => Number(b.kind === "legal") - Number(a.kind === "legal"),
   )) {
-    if (!s.enabled || health?.servers?.[s.id] === "down") continue;
+    if (!s.enabled) continue;
     const url = resolve(s, id, tv, season, episode, tmdb);
-    if (!url || !url.startsWith("https://") || seen.has(url)) continue;
+    if (!url || !url.startsWith("https://")) continue;
+    const entry = { id: s.id, name: s.name, url };
+    if (health?.servers?.[s.id] === "down") {
+      if (!unverified.some((s) => s.url === url)) unverified.push(entry);
+      continue;
+    }
+    if (seen.has(url)) continue;
     seen.add(url);
-    servers.push({ id: s.id, name: s.name, url });
+    servers.push(entry);
+  }
+  // A single test title can fail for every provider from the Worker.
+  // Fall back only after resolving this title and respecting owner disables.
+  if (!servers.length && unverified.length) {
+    return Response.json(
+      { servers: unverified, healthFallback: true },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
   return Response.json(
     { servers },
