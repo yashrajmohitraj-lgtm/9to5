@@ -46,6 +46,21 @@ async function results(url, type, opts) {
     .map((x) => media(x, type || x.media_type))
     .filter(Boolean);
 }
+async function movieGenres(...genres) {
+  const responses = await Promise.allSettled(
+    genres.map((with_genres) => results("discover/movie", "movie", { with_genres })),
+  );
+  const lists = responses.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
+  if (!lists.length) throw responses[0].reason;
+  // Alternate genres while keeping each movie only once per row.
+  const movies = new Map();
+  for (let i = 0; i < Math.max(...lists.map((list) => list.length)); i++) {
+    for (const list of lists) {
+      if (list[i]) movies.set(list[i].id, list[i]);
+    }
+  }
+  return [...movies.values()].slice(0, 20);
+}
 const search = $("#search");
 if (search) {
   const input = search.elements.q,
@@ -169,18 +184,23 @@ async function browse() {
   const recent = continuing(catalog).map((m) => ({ ...m, href: m.resumePath }));
   const feeds = both
     ? [
-        ["Trending now", "trending/all/week"],
-        ["Popular movies", "movie/popular", "movie"],
-        ["Popular shows", "tv/popular", "tv"],
+        ["Trending now", results("trending/all/week")],
+        ["Popular movies", results("movie/popular", "movie")],
+        ["Popular shows", results("tv/popular", "tv")],
       ]
     : [
-        ["Trending now", "trending/" + type + "/week", type],
-        ["Popular", "" + type + "/popular", type],
-        ["Top rated", type + "/top_rated", type],
+        ["Trending now", results("trending/" + type + "/week", type)],
+        ["Popular", results(type + "/popular", type)],
+        ["Top rated", results(type + "/top_rated", type)],
       ];
-  const blocks = await Promise.allSettled(
-    feeds.map(([, url, t]) => results(url, t)),
-  );
+  if (type === "movie") {
+    feeds.push(
+      ["Action & Adventure", movieGenres(28, 12)],
+      ["Mystery & Thriller", movieGenres(9648, 53)],
+      ["Animation", movieGenres(16)],
+    );
+  }
+  const blocks = await Promise.allSettled(feeds.map(([, request]) => request));
   const hero = blocks[0].value?.find((m) => m.backdrop);
   feed.innerHTML =
     (hero
@@ -194,11 +214,7 @@ async function browse() {
           : "<p>Could not load " + feeds[i][0] + '. <a href="">Retry</a></p>',
       )
       .join("") +
-    (type === "movie"
-      ? row("Archive classics", features.map(local)) +
-        row("Hindi films", hindiFilms.map(local)) +
-        row("Short films", films.map(local))
-      : row("Classic episodes", serial.map(local)));
+    (type === "tv" ? row("Classic episodes", serial.map(local)) : "");
 }
 if (feed)
   browse().catch(
